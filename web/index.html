@@ -83,7 +83,7 @@
           <input id="pay-amount" type="number" min="1" step="1" inputmode="numeric" />
           <label for="pay-month">Payment is for month</label>
           <select id="pay-month"></select>
-          <label for="pay-utr">UPI / UTR reference</label>
+          <label for="pay-utr">UPI / UTR reference (optional)</label>
           <input id="pay-utr" autocomplete="off" placeholder="From bank SMS / UPI app" />
           <label for="pay-photo">UPI screenshot (optional)</label>
           <div class="file-row">
@@ -95,7 +95,7 @@
             <p class="muted" id="pay-photo-meta"></p>
           </div>
           <label for="pay-date">Date</label>
-          <input id="pay-date" type="date" />
+          <input id="pay-date" type="date" readonly tabindex="-1" />
           <label for="pay-note">Note (optional)</label>
           <input id="pay-note" autocomplete="off" />
           <p class="err" id="pay-err"></p>

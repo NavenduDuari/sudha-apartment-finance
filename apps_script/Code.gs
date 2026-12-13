@@ -275,7 +275,6 @@ function savePayment(payload) {
   if (!payload || !payload.flat) throw new Error('Choose a flat.');
   if (!(Number(payload.amount) > 0)) throw new Error('Enter amount greater than 0.');
   if (!payload.forMonth) throw new Error('Choose the month this payment is for.');
-  if (!payload.utr) throw new Error('Enter UPI / UTR reference.');
 
   var billLink = resolveBillLink_(payload, 'payment', false);
   var beforeDue = getFlatOutstanding_(payload.flat);
@@ -286,7 +285,7 @@ function savePayment(payload) {
     category: 'Maintenance',
     amount: payload.amount,
     forMonth: payload.forMonth,
-    utr: payload.utr,
+    utr: payload.utr || '',
     billLink: billLink,
     note: payload.note || ''
   });
@@ -297,7 +296,7 @@ function savePayment(payload) {
     Flat: payload.flat,
     Amount: payload.amount,
     ForMonth: payload.forMonth,
-    UTR: payload.utr,
+    UTR: payload.utr || '',
     Date: payload.date ? new Date(payload.date) : new Date(),
     Note: payload.note || '',
     Remaining: remaining,
@@ -342,8 +341,9 @@ function buildReceiptText_(row) {
   var lines = [
     '✅ Maintenance received — ' + society,
     'Flat: ' + (row.Flat || '') + ' | ' + formatINR_(row.Amount) + ' | For: ' + monthLabel_(row.ForMonth),
-    'UTR: ' + (row.UTR || '') + ' | Date: ' + formatDate_(row.Date)
+    'Date: ' + formatDate_(row.Date)
   ];
+  if (row.UTR) lines.push('UTR: ' + row.UTR);
   if (row.Note) lines.push('Note: ' + row.Note);
   if (row.Remaining !== null && row.Remaining !== undefined) {
     if (Number(row.Remaining) > 0) lines.push('Still due: ' + formatINR_(row.Remaining));
@@ -554,7 +554,6 @@ function validateLedger() {
     if (type === 'CREDIT') {
       if (!r.Flat) issues.push('Row ' + line + ': payment needs Flat');
       if (!r.ForMonth) issues.push('Row ' + line + ': payment needs ForMonth');
-      if (!r.UTR) issues.push('Row ' + line + ': payment should have UTR');
     }
     if (type === 'DEBIT') {
       if (!r.Category) issues.push('Row ' + line + ': expense needs Category');

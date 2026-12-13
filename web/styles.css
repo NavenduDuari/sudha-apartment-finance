@@ -241,6 +241,12 @@ textarea {
   background: #fff;
 }
 
+input[readonly] {
+  background: #f3f1ed;
+  color: var(--muted);
+  pointer-events: none;
+}
+
 textarea {
   min-height: 8rem;
   line-height: 1.45;
