@@ -85,8 +85,18 @@ function monthLabel_(ym) {
   return names[m - 1] + ' ' + y;
 }
 
+/** Ensure Owners!F1 is OpeningArrears (handover seed column). */
+function ensureOwnersOpeningArrearsHeader_(sh) {
+  sh = sh || getSheet_(OWNERS_SHEET);
+  var header = String(sh.getRange(1, 6).getValue() || '').trim();
+  if (header !== 'OpeningArrears') {
+    sh.getRange(1, 6).setValue('OpeningArrears');
+  }
+  return sh;
+}
+
 function getOwners_() {
-  var sh = getSheet_(OWNERS_SHEET);
+  var sh = ensureOwnersOpeningArrearsHeader_();
   var last = sh.getLastRow();
   if (last < 2) return [];
   var width = Math.max(6, sh.getLastColumn());

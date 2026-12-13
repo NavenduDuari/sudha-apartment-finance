@@ -3,7 +3,17 @@
  * Day-to-day use is the GitHub Pages web app + Api.gs — not Sheet menus.
  *
  * Run rebuildHomeLayout() once if you want a clean Home tab for viewing.
+ * Run ensureOpeningArrearsHeader() once to add Owners!F1 = OpeningArrears.
  */
+
+/** One-shot: Owners column F header for handover arrears seed. */
+function ensureOpeningArrearsHeader() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Owners');
+  if (!sh) throw new Error('Missing Owners sheet');
+  sh.getRange(1, 6).setValue('OpeningArrears');
+  Logger.log('Owners!F1 set to OpeningArrears');
+  return true;
+}
 
 var TEAL_ = '#0B6E4F';
 var TEAL_DARK_ = '#084C37';
