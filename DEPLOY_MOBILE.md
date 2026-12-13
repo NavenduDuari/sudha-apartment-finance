@@ -64,8 +64,11 @@ window.SUDHA_CONFIG = {
 ## 6. Everyday (mobile)
 
 1. Open the Pages URL  
-2. **Record a payment** / **Record an expense** / **Monthly summary**  
-3. **Copy for WhatsApp** → paste in the group  
+2. **Record a payment** (optional UPI screenshot) / **Record an expense** (bill photo) / **Monthly summary**  
+3. Photos upload to Drive **Bills** and the link is stored on the Ledger row  
+4. **Copy for WhatsApp** → paste in the group  
+
+After changing `Code.gs`, always **Deploy → Manage deployments → New version**.  
 
 ## Local preview
 

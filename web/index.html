@@ -53,7 +53,7 @@
           </button>
           <button class="btn btn-secondary" type="button" data-go="expense">
             Record an expense
-            <small>Bill link required</small>
+            <small>Bill photo required</small>
           </button>
           <button class="btn btn-secondary" type="button" data-go="summary">
             Monthly WhatsApp summary
@@ -85,6 +85,15 @@
           <select id="pay-month"></select>
           <label for="pay-utr">UPI / UTR reference</label>
           <input id="pay-utr" autocomplete="off" placeholder="From bank SMS / UPI app" />
+          <label for="pay-photo">UPI screenshot (optional)</label>
+          <div class="file-row">
+            <input id="pay-photo" type="file" accept="image/*" capture="environment" />
+            <button class="btn btn-ghost file-clear" type="button" id="pay-photo-clear" hidden>Clear photo</button>
+          </div>
+          <div class="photo-preview" id="pay-photo-preview" hidden>
+            <img id="pay-photo-img" alt="Payment screenshot preview" />
+            <p class="muted" id="pay-photo-meta"></p>
+          </div>
           <label for="pay-date">Date</label>
           <input id="pay-date" type="date" />
           <label for="pay-note">Note (optional)</label>
@@ -112,7 +121,7 @@
           <h2>Record expense</h2>
         </div>
         <div class="card form-box" id="expense-form">
-          <p class="muted" id="bills-hint"></p>
+          <p class="muted" id="bills-hint">Photo is saved to Drive Bills and linked on the ledger.</p>
           <label for="exp-category">Category</label>
           <input id="exp-category" list="cats" placeholder="Cleaning, Lift, Water…" />
           <datalist id="cats">
@@ -128,8 +137,17 @@
           <input id="exp-amount" type="number" min="1" step="1" inputmode="numeric" />
           <label for="exp-month">For month</label>
           <select id="exp-month"></select>
-          <label for="exp-bill">Bill link (Google Drive)</label>
-          <input id="exp-bill" type="url" placeholder="https://drive.google.com/…" />
+          <label for="exp-photo">Bill photo</label>
+          <div class="file-row">
+            <input id="exp-photo" type="file" accept="image/*" capture="environment" />
+            <button class="btn btn-ghost file-clear" type="button" id="exp-photo-clear" hidden>Clear photo</button>
+          </div>
+          <div class="photo-preview" id="exp-photo-preview" hidden>
+            <img id="exp-photo-img" alt="Bill photo preview" />
+            <p class="muted" id="exp-photo-meta"></p>
+          </div>
+          <label for="exp-bill">Or paste Drive link (optional)</label>
+          <input id="exp-bill" type="url" placeholder="Only if photo already on Drive" />
           <label for="exp-date">Date</label>
           <input id="exp-date" type="date" />
           <label for="exp-note">Note (optional)</label>

@@ -3,6 +3,8 @@
   var apiUrl = (cfg.apiUrl || "").replace(/\/$/, "");
   var token = cfg.token || "";
   var bootstrap = null;
+  var payImage = null;
+  var expImage = null;
 
   function $(id) {
     return document.getElementById(id);
@@ -53,7 +55,6 @@
     payload.action = action;
     payload.token = token;
 
-    // Prefer POST; GET fallback for simple reads if needed
     return fetch(apiUrl, {
       method: "POST",
       redirect: "follow",
@@ -73,6 +74,111 @@
         if (!json.ok) throw new Error(json.error || "Request failed");
         return json.data;
       });
+  }
+
+  function formatBytes(n) {
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + " KB";
+    return (n / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  /** Compress camera/gallery image for Apps Script upload. */
+  function compressImageFile(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file) {
+        resolve(null);
+        return;
+      }
+      if (!file.type || file.type.indexOf("image/") !== 0) {
+        reject(new Error("Please choose an image (JPG/PNG)."));
+        return;
+      }
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var maxSide = 1280;
+        var w = img.naturalWidth || img.width;
+        var h = img.naturalHeight || img.height;
+        var scale = Math.min(1, maxSide / Math.max(w, h));
+        var cw = Math.max(1, Math.round(w * scale));
+        var ch = Math.max(1, Math.round(h * scale));
+        var canvas = document.createElement("canvas");
+        canvas.width = cw;
+        canvas.height = ch;
+        var ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, cw, ch);
+        var quality = 0.72;
+        var dataUrl = canvas.toDataURL("image/jpeg", quality);
+        // Shrink further if still large (~4MB base64 ceiling for comfort)
+        while (dataUrl.length > 5500000 && quality > 0.45) {
+          quality -= 0.08;
+          dataUrl = canvas.toDataURL("image/jpeg", quality);
+        }
+        if (dataUrl.length > 7000000) {
+          reject(new Error("Photo is still too large after compression. Try a clearer, closer shot."));
+          return;
+        }
+        resolve({
+          imageBase64: dataUrl,
+          imageMimeType: "image/jpeg",
+          imageName: (file.name || "photo").replace(/\.[^.]+$/, "") + ".jpg",
+          previewUrl: dataUrl,
+          bytes: Math.round((dataUrl.length * 3) / 4),
+        });
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error("Could not read that image."));
+      };
+      img.src = url;
+    });
+  }
+
+  function clearPhoto(kind) {
+    if (kind === "pay") {
+      payImage = null;
+      $("pay-photo").value = "";
+      $("pay-photo-preview").hidden = true;
+      $("pay-photo-clear").hidden = true;
+      $("pay-photo-img").removeAttribute("src");
+      $("pay-photo-meta").textContent = "";
+    } else {
+      expImage = null;
+      $("exp-photo").value = "";
+      $("exp-photo-preview").hidden = true;
+      $("exp-photo-clear").hidden = true;
+      $("exp-photo-img").removeAttribute("src");
+      $("exp-photo-meta").textContent = "";
+    }
+  }
+
+  function bindPhotoInput(inputId, kind, errId) {
+    $(inputId).addEventListener("change", function () {
+      var file = $(inputId).files && $(inputId).files[0];
+      showErr(errId);
+      if (!file) {
+        clearPhoto(kind);
+        return;
+      }
+      compressImageFile(file)
+        .then(function (img) {
+          if (kind === "pay") payImage = img;
+          else expImage = img;
+          var preview = $(kind === "pay" ? "pay-photo-preview" : "exp-photo-preview");
+          var imageEl = $(kind === "pay" ? "pay-photo-img" : "exp-photo-img");
+          var meta = $(kind === "pay" ? "pay-photo-meta" : "exp-photo-meta");
+          var clearBtn = $(kind === "pay" ? "pay-photo-clear" : "exp-photo-clear");
+          imageEl.src = img.previewUrl;
+          meta.textContent = "Ready · " + formatBytes(img.bytes) + " (compressed)";
+          preview.hidden = false;
+          clearBtn.hidden = false;
+        })
+        .catch(function (err) {
+          clearPhoto(kind);
+          showErr(errId, err.message || String(err));
+        });
+    });
   }
 
   function ensureBootstrap() {
@@ -103,9 +209,9 @@
       $("exp-date").value = data.today;
       if (data.billsFolderUrl) {
         $("bills-hint").innerHTML =
-          'Upload bill first: <a href="' +
+          'Photos go to <a href="' +
           data.billsFolderUrl +
-          '" target="_blank" rel="noopener">open Bills folder</a>';
+          '" target="_blank" rel="noopener">Drive Bills</a> and the link is saved on the ledger.';
       }
       return data;
     });
@@ -161,6 +267,8 @@
     $("pay-utr").value = "";
     $("pay-note").value = "";
     $("pay-save").disabled = false;
+    $("pay-save").textContent = "Save payment";
+    clearPhoto("pay");
     ensureBootstrap().catch(function (err) {
       showErr("pay-err", err.message || String(err));
     });
@@ -175,6 +283,8 @@
     $("exp-bill").value = "";
     $("exp-note").value = "";
     $("exp-save").disabled = false;
+    $("exp-save").textContent = "Save expense";
+    clearPhoto("exp");
     ensureBootstrap().catch(function (err) {
       showErr("exp-err", err.message || String(err));
     });
@@ -239,18 +349,34 @@
 
   $("btn-refresh").addEventListener("click", loadDashboard);
 
+  bindPhotoInput("pay-photo", "pay", "pay-err");
+  bindPhotoInput("exp-photo", "exp", "exp-err");
+  $("pay-photo-clear").addEventListener("click", function () {
+    clearPhoto("pay");
+  });
+  $("exp-photo-clear").addEventListener("click", function () {
+    clearPhoto("exp");
+  });
+
   $("pay-save").addEventListener("click", function () {
     showErr("pay-err");
     var btn = $("pay-save");
     btn.disabled = true;
-    api("payment", {
+    btn.textContent = payImage ? "Uploading & saving…" : "Saving…";
+    var payload = {
       flat: $("pay-flat").value,
       amount: $("pay-amount").value,
       forMonth: $("pay-month").value,
       utr: $("pay-utr").value.trim(),
       date: $("pay-date").value,
       note: $("pay-note").value.trim(),
-    })
+    };
+    if (payImage) {
+      payload.imageBase64 = payImage.imageBase64;
+      payload.imageMimeType = payImage.imageMimeType;
+      payload.imageName = payImage.imageName;
+    }
+    api("payment", payload)
       .then(function (res) {
         $("payment-form").classList.add("hide");
         $("payment-ok").classList.add("show");
@@ -258,6 +384,7 @@
       })
       .catch(function (err) {
         btn.disabled = false;
+        btn.textContent = "Save payment";
         showErr("pay-err", err.message || String(err));
       });
   });
@@ -265,15 +392,27 @@
   $("exp-save").addEventListener("click", function () {
     showErr("exp-err");
     var btn = $("exp-save");
+    var billLink = $("exp-bill").value.trim();
+    if (!expImage && !billLink) {
+      showErr("exp-err", "Add a bill photo (or paste a Drive link).");
+      return;
+    }
     btn.disabled = true;
-    api("expense", {
+    btn.textContent = expImage ? "Uploading & saving…" : "Saving…";
+    var payload = {
       category: $("exp-category").value.trim(),
       amount: $("exp-amount").value,
       forMonth: $("exp-month").value,
-      billLink: $("exp-bill").value.trim(),
+      billLink: billLink,
       date: $("exp-date").value,
       note: $("exp-note").value.trim(),
-    })
+    };
+    if (expImage) {
+      payload.imageBase64 = expImage.imageBase64;
+      payload.imageMimeType = expImage.imageMimeType;
+      payload.imageName = expImage.imageName;
+    }
+    api("expense", payload)
       .then(function (res) {
         $("expense-form").classList.add("hide");
         $("expense-ok").classList.add("show");
@@ -281,6 +420,7 @@
       })
       .catch(function (err) {
         btn.disabled = false;
+        btn.textContent = "Save expense";
         showErr("exp-err", err.message || String(err));
       });
   });

@@ -170,13 +170,114 @@ function appendLedgerRow_(obj) {
   sh.getRange(row, col).setNumberFormat('@').setValue(forMonth);
 }
 
-/** Called from Payment.html */
+function getBillsFolder_() {
+  var cfg = getConfig_();
+  var id = String(cfg.BillsFolderId || '').trim();
+  if (!id) {
+    var url = String(cfg.BillsFolderUrl || '');
+    var m = url.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+    if (m) id = m[1];
+  }
+  if (!id) {
+    throw new Error('Set Config → BillsFolderUrl to your Drive Bills folder link.');
+  }
+  return DriveApp.getFolderById(id);
+}
+
+/**
+ * Upload camera/gallery image from the web app into Drive Bills folder.
+ * Expects payload.imageBase64 (raw or data-URL), optional imageMimeType / imageName.
+ */
+function uploadLedgerImage_(payload, kind) {
+  var raw = String(payload.imageBase64 || '');
+  if (!raw) return '';
+
+  var mime = String(payload.imageMimeType || 'image/jpeg').split(';')[0].trim();
+  if (mime.indexOf('image/') !== 0 && mime !== 'application/pdf') {
+    throw new Error('Only image or PDF attachments are allowed.');
+  }
+
+  var b64 = raw;
+  var dataUrl = raw.match(/^data:([^;]+);base64,(.+)$/);
+  if (dataUrl) {
+    mime = dataUrl[1] || mime;
+    b64 = dataUrl[2];
+  }
+  b64 = b64.replace(/\s/g, '');
+  // ~5.5MB decoded — keep Web App posts reliable on mobile
+  if (b64.length > 7500000) {
+    throw new Error('Image is too large. Use a smaller photo (under ~5 MB).');
+  }
+
+  var bytes;
+  try {
+    bytes = Utilities.base64Decode(b64);
+  } catch (err) {
+    throw new Error('Could not read the image. Try another photo.');
+  }
+
+  var ext = 'jpg';
+  if (mime.indexOf('png') >= 0) ext = 'png';
+  else if (mime.indexOf('webp') >= 0) ext = 'webp';
+  else if (mime.indexOf('pdf') >= 0) ext = 'pdf';
+  else if (mime.indexOf('jpeg') >= 0 || mime.indexOf('jpg') >= 0) ext = 'jpg';
+
+  var stamp = Utilities.formatDate(
+    new Date(),
+    Session.getScriptTimeZone() || 'Asia/Kolkata',
+    'yyyyMMdd-HHmmss'
+  );
+  var label = kind === 'payment'
+    ? String(payload.flat || 'pay').replace(/[^\w\-]+/g, '_')
+    : String(payload.category || 'expense').replace(/[^\w\-]+/g, '_');
+  var month = normalizeForMonth_(payload.forMonth || '');
+  var name =
+    (month ? month + '_' : '') +
+    label +
+    '_' +
+    kind +
+    '_' +
+    stamp +
+    '.' +
+    ext;
+
+  var folder = getBillsFolder_();
+  var file = folder.createFile(Utilities.newBlob(bytes, mime, name));
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (shareErr) {
+    // Still usable for the treasurer account even if sharing policy blocks this
+  }
+  return file.getUrl();
+}
+
+function resolveBillLink_(payload, kind, required) {
+  var uploaded = '';
+  if (payload && payload.imageBase64) {
+    uploaded = uploadLedgerImage_(payload, kind);
+  }
+  var pasted = String((payload && payload.billLink) || '').trim();
+  var link = uploaded || pasted;
+  if (required && (!link || link.indexOf('http') !== 0)) {
+    throw new Error(
+      kind === 'expense'
+        ? 'Add a bill photo (or paste a Drive link).'
+        : 'Add a receipt photo (or paste a Drive link).'
+    );
+  }
+  if (link && link.indexOf('http') !== 0) {
+    throw new Error('Attachment link must start with http.');
+  }
+  return link || '';
+}
+
 function savePayment(payload) {
   if (!payload || !payload.flat) throw new Error('Choose a flat.');
   if (!(Number(payload.amount) > 0)) throw new Error('Enter amount greater than 0.');
   if (!payload.forMonth) throw new Error('Choose the month this payment is for.');
   if (!payload.utr) throw new Error('Enter UPI / UTR reference.');
 
+  var billLink = resolveBillLink_(payload, 'payment', false);
   var beforeDue = getFlatOutstanding_(payload.flat);
   appendLedgerRow_({
     date: payload.date ? new Date(payload.date) : new Date(),
@@ -186,6 +287,7 @@ function savePayment(payload) {
     amount: payload.amount,
     forMonth: payload.forMonth,
     utr: payload.utr,
+    billLink: billLink,
     note: payload.note || ''
   });
 
@@ -198,20 +300,19 @@ function savePayment(payload) {
     UTR: payload.utr,
     Date: payload.date ? new Date(payload.date) : new Date(),
     Note: payload.note || '',
-    Remaining: remaining
+    Remaining: remaining,
+    BillLink: billLink
   });
   writeWaDraft_('PaymentReceipt', receipt);
-  return { ok: true, receipt: receipt };
+  return { ok: true, receipt: receipt, billLink: billLink };
 }
 
-/** Called from Expense.html */
 function saveExpense(payload) {
   if (!payload || !payload.category) throw new Error('Enter a category (e.g. Cleaning, Lift, Water).');
   if (!(Number(payload.amount) > 0)) throw new Error('Enter amount greater than 0.');
   if (!payload.forMonth) throw new Error('Choose the month.');
-  if (!payload.billLink || String(payload.billLink).indexOf('http') !== 0) {
-    throw new Error('Paste the Google Drive link to the bill photo/PDF (must start with http).');
-  }
+
+  var billLink = resolveBillLink_(payload, 'expense', true);
 
   appendLedgerRow_({
     date: payload.date ? new Date(payload.date) : new Date(),
@@ -219,7 +320,7 @@ function saveExpense(payload) {
     category: payload.category,
     amount: payload.amount,
     forMonth: payload.forMonth,
-    billLink: payload.billLink,
+    billLink: billLink,
     note: payload.note || ''
   });
 
@@ -229,10 +330,10 @@ function saveExpense(payload) {
     '🧾 Expense — ' + society,
     payload.category + ' | ' + formatINR_(payload.amount) + ' | ' + monthLabel_(payload.forMonth),
     'Date: ' + formatDate_(payload.date ? new Date(payload.date) : new Date()),
-    'Bill: ' + payload.billLink
+    'Bill: ' + billLink
   ].join('\n');
   writeWaDraft_('ExpenseNotice', msg);
-  return { ok: true, message: msg };
+  return { ok: true, message: msg, billLink: billLink };
 }
 
 function buildReceiptText_(row) {
@@ -248,6 +349,7 @@ function buildReceiptText_(row) {
     if (Number(row.Remaining) > 0) lines.push('Still due: ' + formatINR_(row.Remaining));
     else lines.push('Dues clear ✓');
   }
+  if (row.BillLink) lines.push('Receipt: ' + row.BillLink);
   return lines.join('\n');
 }
 

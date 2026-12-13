@@ -314,3 +314,46 @@ textarea {
 a {
   color: var(--teal);
 }
+
+.file-row {
+  display: grid;
+  gap: 0.5rem;
+}
+
+input[type="file"] {
+  padding: 0.65rem 0.5rem;
+  background: #fafafa;
+  font-size: 0.9rem;
+}
+
+.file-clear {
+  padding: 0.55rem;
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.photo-preview {
+  margin-top: 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fafafa;
+}
+
+.photo-preview[hidden],
+.file-clear[hidden] {
+  display: none !important;
+}
+
+.photo-preview img {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+  background: #111;
+}
+
+.photo-preview .muted {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+}
