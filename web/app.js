@@ -2,9 +2,13 @@
   var cfg = window.SUDHA_CONFIG || {};
   var apiUrl = (cfg.apiUrl || "").replace(/\/$/, "");
   var token = cfg.token || "";
+  var googleClientId = cfg.googleClientId || "";
   var bootstrap = null;
   var payImage = null;
   var expImage = null;
+  var googleIdToken = sessionStorage.getItem("sudha_google_id_token") || "";
+  var signedInUser = null;
+  var gisReady = false;
 
   function $(id) {
     return document.getElementById(id);
@@ -24,17 +28,6 @@
     }, 1800);
   }
 
-  function showScreen(name) {
-    document.querySelectorAll(".screen").forEach(function (s) {
-      s.classList.toggle("active", s.id === "screen-" + name);
-    });
-    if (name === "payment") resetPayment();
-    if (name === "expense") resetExpense();
-    if (name === "summary") loadSummary();
-    if (name === "home") loadDashboard();
-    window.scrollTo(0, 0);
-  }
-
   function showErr(id, msg) {
     var el = $(id);
     if (!msg) {
@@ -46,14 +39,85 @@
     el.classList.add("show");
   }
 
+  function parseJwtPayload(jwt) {
+    try {
+      var part = String(jwt).split(".")[1];
+      var b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+      while (b64.length % 4) b64 += "=";
+      return JSON.parse(atob(b64));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function tokenExpired(jwt) {
+    var p = parseJwtPayload(jwt);
+    if (!p || !p.exp) return true;
+    return Date.now() >= p.exp * 1000 - 60 * 1000;
+  }
+
+  function setSignedInUi(payload) {
+    signedInUser = payload || null;
+    if (!payload) {
+      $("user-chip").hidden = true;
+      $("user-label").textContent = "";
+      $("auth-gate").hidden = false;
+      return;
+    }
+    $("user-chip").hidden = false;
+    $("user-label").textContent = payload.email || payload.name || "Signed in";
+    $("auth-gate").hidden = true;
+  }
+
+  function clearGoogleSession() {
+    googleIdToken = "";
+    sessionStorage.removeItem("sudha_google_id_token");
+    setSignedInUi(null);
+    bootstrap = null;
+  }
+
+  function acceptGoogleCredential(credential) {
+    googleIdToken = credential;
+    sessionStorage.setItem("sudha_google_id_token", credential);
+    var payload = parseJwtPayload(credential) || {};
+    setSignedInUi({
+      email: payload.email || "",
+      name: payload.name || payload.given_name || "",
+    });
+    showErr("auth-err");
+    $("auth-status").textContent = "Signed in";
+    loadDashboard();
+  }
+
+  function showScreen(name) {
+    if (!googleIdToken || tokenExpired(googleIdToken)) {
+      clearGoogleSession();
+      $("auth-status").textContent = "Sign in to continue";
+      return;
+    }
+    document.querySelectorAll(".screen").forEach(function (s) {
+      s.classList.toggle("active", s.id === "screen-" + name);
+    });
+    if (name === "payment") resetPayment();
+    if (name === "expense") resetExpense();
+    if (name === "summary") loadSummary();
+    if (name === "home") loadDashboard();
+    window.scrollTo(0, 0);
+  }
+
   /**
    * Call Apps Script Web App.
    * Uses text/plain body to avoid CORS preflight on POST.
    */
   function api(action, payload) {
+    if (!googleIdToken || tokenExpired(googleIdToken)) {
+      clearGoogleSession();
+      return Promise.reject(new Error("Sign in with Google first."));
+    }
     payload = payload || {};
     payload.action = action;
     payload.token = token;
+    payload.googleIdToken = googleIdToken;
 
     return fetch(apiUrl, {
       method: "POST",
@@ -71,7 +135,15 @@
         } catch (e) {
           throw new Error("Bad API response. Check Web App deploy URL / access = Anyone.");
         }
-        if (!json.ok) throw new Error(json.error || "Request failed");
+        if (!json.ok) {
+          var err = json.error || "Request failed";
+          if (/sign in|expired|allowed|audience|Google/i.test(err)) {
+            clearGoogleSession();
+            $("auth-status").textContent = err;
+            showErr("auth-err", err);
+          }
+          throw new Error(err);
+        }
         return json.data;
       });
   }
@@ -82,7 +154,6 @@
     return (n / (1024 * 1024)).toFixed(1) + " MB";
   }
 
-  /** Compress camera/gallery image for Apps Script upload. */
   function compressImageFile(file) {
     return new Promise(function (resolve, reject) {
       if (!file) {
@@ -110,7 +181,6 @@
         ctx.drawImage(img, 0, 0, cw, ch);
         var quality = 0.72;
         var dataUrl = canvas.toDataURL("image/jpeg", quality);
-        // Shrink further if still large (~4MB base64 ceiling for comfort)
         while (dataUrl.length > 5500000 && quality > 0.45) {
           quality -= 0.08;
           dataUrl = canvas.toDataURL("image/jpeg", quality);
@@ -221,6 +291,10 @@
     if (!apiUrl || !token) {
       $("setup").classList.add("show");
       $("home-status").textContent = "Not configured";
+      return;
+    }
+    if (!googleIdToken || tokenExpired(googleIdToken)) {
+      clearGoogleSession();
       return;
     }
     $("setup").classList.remove("show");
@@ -334,6 +408,53 @@
     }
   }
 
+  function renderGoogleButton() {
+    if (!window.google || !google.accounts || !google.accounts.id) return;
+    if (!googleClientId || googleClientId.indexOf("PASTE_") === 0) {
+      $("auth-status").textContent = "Add googleClientId to config.js";
+      $("setup").classList.add("show");
+      return;
+    }
+    google.accounts.id.initialize({
+      client_id: googleClientId,
+      callback: function (response) {
+        if (!response || !response.credential) {
+          showErr("auth-err", "Google sign-in failed.");
+          return;
+        }
+        acceptGoogleCredential(response.credential);
+      },
+      auto_select: false,
+      cancel_on_tap_outside: true,
+    });
+    $("google-btn").innerHTML = "";
+    google.accounts.id.renderButton($("google-btn"), {
+      type: "standard",
+      theme: "outline",
+      size: "large",
+      text: "signin_with",
+      shape: "pill",
+      width: 280,
+    });
+    gisReady = true;
+    $("auth-status").textContent = "Use your Google account";
+  }
+
+  function waitForGis(attempt) {
+    attempt = attempt || 0;
+    if (window.google && google.accounts && google.accounts.id) {
+      renderGoogleButton();
+      return;
+    }
+    if (attempt > 40) {
+      $("auth-status").textContent = "Could not load Google sign-in. Check network / adblock.";
+      return;
+    }
+    setTimeout(function () {
+      waitForGis(attempt + 1);
+    }, 150);
+  }
+
   // Events
   document.querySelectorAll("[data-go]").forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -348,6 +469,14 @@
   });
 
   $("btn-refresh").addEventListener("click", loadDashboard);
+  $("btn-signout").addEventListener("click", function () {
+    clearGoogleSession();
+    if (window.google && google.accounts && google.accounts.id) {
+      google.accounts.id.disableAutoSelect();
+    }
+    $("auth-status").textContent = "Signed out";
+    renderGoogleButton();
+  });
 
   bindPhotoInput("pay-photo", "pay", "pay-err");
   bindPhotoInput("exp-photo", "exp", "exp-err");
@@ -426,9 +555,29 @@
   });
 
   // Boot
-  if (!apiUrl || !token || apiUrl.indexOf("PASTE_") === 0 || token.indexOf("PASTE_") === 0) {
+  var configMissing =
+    !apiUrl ||
+    !token ||
+    apiUrl.indexOf("PASTE_") === 0 ||
+    token.indexOf("PASTE_") === 0 ||
+    !googleClientId ||
+    googleClientId.indexOf("PASTE_") === 0;
+
+  if (configMissing) {
     $("setup").classList.add("show");
-  } else {
+    $("auth-status").textContent = "Finish config.js (apiUrl, token, googleClientId)";
+  }
+
+  waitForGis();
+
+  if (googleIdToken && !tokenExpired(googleIdToken) && !configMissing) {
+    var existing = parseJwtPayload(googleIdToken) || {};
+    setSignedInUi({
+      email: existing.email || "",
+      name: existing.name || existing.given_name || "",
+    });
     loadDashboard();
+  } else if (googleIdToken && tokenExpired(googleIdToken)) {
+    clearGoogleSession();
   }
 })();

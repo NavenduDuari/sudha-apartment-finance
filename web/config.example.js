@@ -6,4 +6,6 @@ window.SUDHA_CONFIG = {
   apiUrl: "PASTE_APPS_SCRIPT_WEB_APP_URL_HERE",
   // From Config sheet ApiToken, or run setupApiToken() in Apps Script
   token: "PASTE_API_TOKEN_HERE",
+  // Google Cloud Console → APIs & Services → Credentials → OAuth 2.0 Web client
+  googleClientId: "PASTE_GOOGLE_OAUTH_WEB_CLIENT_ID.apps.googleusercontent.com",
 };

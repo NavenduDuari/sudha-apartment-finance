@@ -12,19 +12,38 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="styles.css" />
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
   </head>
   <body>
     <div class="app">
       <div id="setup" class="setup">
-        Open <code>config.js</code> and set your Apps Script Web App URL + ApiToken.
+        Open <code>config.js</code> and set apiUrl, token, and googleClientId.
         See <strong>DEPLOY_MOBILE.md</strong>.
+      </div>
+
+      <div id="auth-gate" class="auth-gate">
+        <div class="auth-card">
+          <h1>Sudha Apartment</h1>
+          <p>Sign in with Google to record payments and expenses.</p>
+          <div id="google-btn" class="google-btn"></div>
+          <p class="muted" id="auth-status">Loading Google sign-in…</p>
+          <p class="err" id="auth-err"></p>
+        </div>
       </div>
 
       <!-- HOME -->
       <section id="screen-home" class="screen active">
         <header class="hero">
-          <h1>Sudha Apartment</h1>
-          <p>Maintenance finance</p>
+          <div class="hero-top">
+            <div>
+              <h1>Sudha Apartment</h1>
+              <p>Maintenance finance</p>
+            </div>
+            <div class="user-chip" id="user-chip" hidden>
+              <span id="user-label"></span>
+              <button type="button" id="btn-signout" class="signout">Sign out</button>
+            </div>
+          </div>
         </header>
 
         <div class="kpis">

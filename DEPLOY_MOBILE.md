@@ -3,7 +3,7 @@
 Phone-friendly UI. Google Sheet stays the database.
 
 ```
-Phone → GitHub Pages (web/) → Apps Script Web App API → Sheet
+Phone → GitHub Pages (web/) → Google Sign-In → Apps Script Web App API → Sheet
 ```
 
 ## 1. Add API script to the Sheet
@@ -33,42 +33,60 @@ Copy the token shown (also stored in Sheet **Config** as `ApiToken`).
 
 If you change `Api.gs` / `Code.gs` later: **Deploy → Manage deployments → Edit (pencil) → New version → Deploy**.
 
-## 4. Configure the web UI
+## 4. Google Sign-In (OAuth Web Client)
+
+1. Open [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials)
+2. Select or create a project
+3. **Configure consent screen** (External is fine) → add yourself as a test user if the app is in Testing
+4. **Create credentials → OAuth client ID → Web application**
+5. Authorized JavaScript origins:
+   - `https://navenduduari.github.io`
+   - `http://localhost:8080` (local preview)
+6. Copy the **Client ID** (`….apps.googleusercontent.com`)
+
+### Sheet Config rows
+
+| Key | Value |
+|-----|--------|
+| `GoogleClientId` | the Client ID from above |
+| `AllowedEmails` | optional — comma-separated, e.g. `you@gmail.com,other@gmail.com` |
+
+Or in Apps Script run:
+
+```js
+setupGoogleAuth('YOUR_CLIENT_ID.apps.googleusercontent.com', 'you@gmail.com')
+```
+
+If `AllowedEmails` is blank, any verified Google account can use the app (still needs the ApiToken).
+
+## 5. Configure the web UI
 
 ```bash
 cp web/config.example.js web/config.js
 ```
 
-Edit `web/config.js`:
-
 ```js
 window.SUDHA_CONFIG = {
   apiUrl: "https://script.google.com/macros/s/XXXX/exec",
   token: "sudha-…",
+  googleClientId: "….apps.googleusercontent.com",
 };
 ```
 
-## 5. Host on GitHub Pages
+GitHub Pages secrets (this repo):
 
-1. Create a GitHub repo (public is fine if you keep `config.js` private — see note below)
-2. Push the `web/` folder contents to the repo root **or** set Pages source to `/web`
-3. Settings → Pages → Deploy from branch → `main` / `/` (or `/web`)
-4. Open `https://<you>.github.io/<repo>/` on your phone
-
-### Token safety
-
-- Prefer a **private** GitHub repo, **or**
-- Don’t commit `config.js` (it’s in `.gitignore`); set config only on the machine that builds, **or**
-- Enter token once on the phone and store in `localStorage` (can add later)
+- `SUDHA_API_URL`
+- `SUDHA_API_TOKEN`
+- `SUDHA_GOOGLE_CLIENT_ID`
 
 ## 6. Everyday (mobile)
 
-1. Open the Pages URL  
-2. **Record a payment** (optional UPI screenshot) / **Record an expense** (bill photo) / **Monthly summary**  
-3. Photos upload to Drive **Bills** and the link is stored on the Ledger row  
-4. **Copy for WhatsApp** → paste in the group  
+1. Open the Pages URL → **Sign in with Google**
+2. **Record a payment** (optional UPI screenshot) / **Record an expense** (bill photo) / **Monthly summary**
+3. Photos upload to Drive **Bills**; Google email is saved in Ledger **EnteredBy**
+4. **Copy for WhatsApp** → paste in the group
 
-After changing `Code.gs`, always **Deploy → Manage deployments → New version**.  
+After changing `Code.gs` / `Api.gs`, always **Deploy → Manage deployments → New version**.
 
 ## Local preview
 
@@ -78,14 +96,14 @@ python3 -m http.server 8080
 # open http://localhost:8080
 ```
 
-(API calls still need a deployed Web App URL + token.)
-
 ## Troubleshooting
 
 | Symptom | Fix |
 |---------|-----|
-| “Not configured” banner | Fill `config.js` |
-| Invalid token | Match Config `ApiToken` / re-run `setupApiToken` |
+| “Not configured” banner | Fill `config.js` / GitHub secrets |
+| Sign-in button missing | Set `googleClientId`; allow origin `https://navenduduari.github.io` |
+| Audience mismatch | Config `GoogleClientId` must match web `googleClientId` |
+| Account not allowed | Add email to Config `AllowedEmails` |
+| Invalid token | Match Config `ApiToken` |
 | Bad API response | Redeploy Web App as **Anyone**; use `/exec` URL not `/dev` |
-| CORS / blocked | Confirm POST uses `text/plain` (already in `app.js`); try Chrome; redeploy |
 | Sheet not updating | Web App must be bound to the finance spreadsheet project |

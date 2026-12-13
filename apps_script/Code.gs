@@ -149,7 +149,17 @@ function getFlatOutstanding_(flat) {
   return null;
 }
 
+function ensureLedgerEnteredByHeader_() {
+  var sh = getSheet_(LEDGER_SHEET);
+  var map = findLedgerHeaderMap_(sh);
+  if (map.EnteredBy == null) {
+    var col = Math.max(sh.getLastColumn() + 1, 10);
+    sh.getRange(1, col).setValue('EnteredBy');
+  }
+}
+
 function appendLedgerRow_(obj) {
+  ensureLedgerEnteredByHeader_();
   var sh = getSheet_(LEDGER_SHEET);
   var forMonth = normalizeForMonth_(obj.forMonth || '');
   sh.appendRow([
@@ -161,13 +171,17 @@ function appendLedgerRow_(obj) {
     forMonth,
     obj.utr || '',
     obj.billLink || '',
-    obj.note || ''
+    obj.note || '',
+    obj.enteredBy || ''
   ]);
   // Force ForMonth as plain text so Sheets does not turn 2026-03 into a Date
   var row = sh.getLastRow();
   var map = findLedgerHeaderMap_(sh);
   var col = map.ForMonth != null ? map.ForMonth + 1 : 6;
   sh.getRange(row, col).setNumberFormat('@').setValue(forMonth);
+  if (map.EnteredBy != null && obj.enteredBy) {
+    sh.getRange(row, map.EnteredBy + 1).setValue(obj.enteredBy);
+  }
 }
 
 function getBillsFolder_() {
@@ -287,7 +301,8 @@ function savePayment(payload) {
     forMonth: payload.forMonth,
     utr: payload.utr || '',
     billLink: billLink,
-    note: payload.note || ''
+    note: payload.note || '',
+    enteredBy: payload.enteredBy || ''
   });
 
   var remaining =
@@ -300,10 +315,11 @@ function savePayment(payload) {
     Date: payload.date ? new Date(payload.date) : new Date(),
     Note: payload.note || '',
     Remaining: remaining,
-    BillLink: billLink
+    BillLink: billLink,
+    EnteredBy: payload.enteredBy || ''
   });
   writeWaDraft_('PaymentReceipt', receipt);
-  return { ok: true, receipt: receipt, billLink: billLink };
+  return { ok: true, receipt: receipt, billLink: billLink, enteredBy: payload.enteredBy || '' };
 }
 
 function saveExpense(payload) {
@@ -320,7 +336,8 @@ function saveExpense(payload) {
     amount: payload.amount,
     forMonth: payload.forMonth,
     billLink: billLink,
-    note: payload.note || ''
+    note: payload.note || '',
+    enteredBy: payload.enteredBy || ''
   });
 
   var cfg = getConfig_();
@@ -330,9 +347,11 @@ function saveExpense(payload) {
     payload.category + ' | ' + formatINR_(payload.amount) + ' | ' + monthLabel_(payload.forMonth),
     'Date: ' + formatDate_(payload.date ? new Date(payload.date) : new Date()),
     'Bill: ' + billLink
-  ].join('\n');
+  ];
+  if (payload.enteredBy) msg.push('By: ' + payload.enteredBy);
+  msg = msg.join('\n');
   writeWaDraft_('ExpenseNotice', msg);
-  return { ok: true, message: msg, billLink: billLink };
+  return { ok: true, message: msg, billLink: billLink, enteredBy: payload.enteredBy || '' };
 }
 
 function buildReceiptText_(row) {
@@ -350,6 +369,7 @@ function buildReceiptText_(row) {
     else lines.push('Dues clear ✓');
   }
   if (row.BillLink) lines.push('Receipt: ' + row.BillLink);
+  if (row.EnteredBy) lines.push('By: ' + row.EnteredBy);
   return lines.join('\n');
 }
 

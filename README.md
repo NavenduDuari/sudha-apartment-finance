@@ -22,6 +22,8 @@
 
 ## Everyday
 
-Open the GitHub Pages URL on your phone → Record payment / expense / summary → Copy → WhatsApp.
+Open the GitHub Pages URL → **Sign in with Google** → Record payment / expense / summary → Copy → WhatsApp.
 
-Live site (after first deploy): https://navenduduari.github.io/sudha-apartment-finance/
+Live site: https://navenduduari.github.io/sudha-apartment-finance/
+
+Each save stores your Google email in Ledger **EnteredBy**.
