@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B6E4F" />
+    <title>Sudha Apartment Finance</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <div id="setup" class="setup">
+        Open <code>config.js</code> and set your Apps Script Web App URL + ApiToken.
+        See <strong>DEPLOY_MOBILE.md</strong>.
+      </div>
+
+      <!-- HOME -->
+      <section id="screen-home" class="screen active">
+        <header class="hero">
+          <h1>Sudha Apartment</h1>
+          <p>Maintenance finance</p>
+        </header>
+
+        <div class="kpis">
+          <div class="kpi">
+            <div class="label">Bank balance</div>
+            <div class="value" id="kpi-bank">—</div>
+          </div>
+          <div class="kpi">
+            <div class="label">This month in</div>
+            <div class="value" id="kpi-in">—</div>
+          </div>
+          <div class="kpi">
+            <div class="label">This month out</div>
+            <div class="value warn" id="kpi-out">—</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Still owed</div>
+            <div class="value warn" id="kpi-owed">—</div>
+          </div>
+        </div>
+
+        <div class="cta-grid">
+          <button class="btn btn-primary" type="button" data-go="payment">
+            Record a payment
+            <small>Owner paid maintenance via UPI</small>
+          </button>
+          <button class="btn btn-secondary" type="button" data-go="expense">
+            Record an expense
+            <small>Bill link required</small>
+          </button>
+          <button class="btn btn-secondary" type="button" data-go="summary">
+            Monthly WhatsApp summary
+            <small>Collections, expenses, arrears</small>
+          </button>
+        </div>
+
+        <p class="section-title">Who still owes</p>
+        <div class="card" id="owe-list">
+          <p class="muted">Loading…</p>
+        </div>
+
+        <button class="btn btn-ghost" type="button" id="btn-refresh">Refresh</button>
+        <p class="status" id="home-status"></p>
+      </section>
+
+      <!-- PAYMENT -->
+      <section id="screen-payment" class="screen">
+        <div class="topbar">
+          <button class="back" type="button" data-go="home" aria-label="Back">←</button>
+          <h2>Record payment</h2>
+        </div>
+        <div class="card form-box" id="payment-form">
+          <label for="pay-flat">Flat</label>
+          <select id="pay-flat"></select>
+          <label for="pay-amount">Amount (₹)</label>
+          <input id="pay-amount" type="number" min="1" step="1" inputmode="numeric" />
+          <label for="pay-month">Payment is for month</label>
+          <select id="pay-month"></select>
+          <label for="pay-utr">UPI / UTR reference</label>
+          <input id="pay-utr" autocomplete="off" placeholder="From bank SMS / UPI app" />
+          <label for="pay-date">Date</label>
+          <input id="pay-date" type="date" />
+          <label for="pay-note">Note (optional)</label>
+          <input id="pay-note" autocomplete="off" />
+          <p class="err" id="pay-err"></p>
+          <button class="btn btn-primary" type="button" id="pay-save" style="margin-top: 1rem; text-align: center">
+            Save payment
+          </button>
+        </div>
+        <div class="card ok-box" id="payment-ok">
+          <p class="section-title" style="color: var(--ok)">Saved ✓</p>
+          <p class="muted">Copy and paste into the WhatsApp group.</p>
+          <textarea id="pay-receipt" readonly></textarea>
+          <button class="btn btn-primary" type="button" data-copy="pay-receipt" style="margin-top: 0.75rem; text-align: center">
+            Copy for WhatsApp
+          </button>
+          <button class="btn btn-ghost" type="button" data-go="home" style="margin-top: 0.5rem">Done</button>
+        </div>
+      </section>
+
+      <!-- EXPENSE -->
+      <section id="screen-expense" class="screen">
+        <div class="topbar">
+          <button class="back" type="button" data-go="home" aria-label="Back">←</button>
+          <h2>Record expense</h2>
+        </div>
+        <div class="card form-box" id="expense-form">
+          <p class="muted" id="bills-hint"></p>
+          <label for="exp-category">Category</label>
+          <input id="exp-category" list="cats" placeholder="Cleaning, Lift, Water…" />
+          <datalist id="cats">
+            <option value="Cleaning"></option>
+            <option value="Lift"></option>
+            <option value="Water"></option>
+            <option value="Electricity"></option>
+            <option value="Security"></option>
+            <option value="Repair"></option>
+            <option value="Other"></option>
+          </datalist>
+          <label for="exp-amount">Amount (₹)</label>
+          <input id="exp-amount" type="number" min="1" step="1" inputmode="numeric" />
+          <label for="exp-month">For month</label>
+          <select id="exp-month"></select>
+          <label for="exp-bill">Bill link (Google Drive)</label>
+          <input id="exp-bill" type="url" placeholder="https://drive.google.com/…" />
+          <label for="exp-date">Date</label>
+          <input id="exp-date" type="date" />
+          <label for="exp-note">Note (optional)</label>
+          <input id="exp-note" />
+          <p class="err" id="exp-err"></p>
+          <button class="btn btn-primary" type="button" id="exp-save" style="margin-top: 1rem; text-align: center">
+            Save expense
+          </button>
+        </div>
+        <div class="card ok-box" id="expense-ok">
+          <p class="section-title" style="color: var(--ok)">Saved ✓</p>
+          <p class="muted">Optional: copy into the WhatsApp group.</p>
+          <textarea id="exp-msg" readonly></textarea>
+          <button class="btn btn-primary" type="button" data-copy="exp-msg" style="margin-top: 0.75rem; text-align: center">
+            Copy for WhatsApp
+          </button>
+          <button class="btn btn-ghost" type="button" data-go="home" style="margin-top: 0.5rem">Done</button>
+        </div>
+      </section>
+
+      <!-- SUMMARY -->
+      <section id="screen-summary" class="screen">
+        <div class="topbar">
+          <button class="back" type="button" data-go="home" aria-label="Back">←</button>
+          <h2>Monthly summary</h2>
+        </div>
+        <div class="card">
+          <p class="muted" id="summary-loading">Building summary…</p>
+          <textarea id="summary-text" readonly style="display: none"></textarea>
+          <p class="err" id="summary-err"></p>
+          <button
+            class="btn btn-primary"
+            type="button"
+            data-copy="summary-text"
+            id="summary-copy"
+            style="margin-top: 0.75rem; text-align: center; display: none"
+          >
+            Copy for WhatsApp
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div class="toast" id="toast">Copied</div>
+
+    <script src="config.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

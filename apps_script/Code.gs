@@ -1,0 +1,489 @@
+/**
+ * Sudha Apartment Finance — core ledger logic for the Web App API.
+ * UI lives in web/ (GitHub Pages). Sheet is the database only.
+ */
+
+var SOCIETY_NAME = 'Sudha Apartment';
+var LEDGER_SHEET = 'Ledger';
+var OWNERS_SHEET = 'Owners';
+var CONFIG_SHEET = 'Config';
+var MONTHS_SHEET = 'Months';
+var WHO_SHEET = 'WhoOwes';
+var HOME_SHEET = 'Home';
+var WA_SHEET = 'WA_Drafts';
+
+function getSheet_(name) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(name);
+  if (!sh) throw new Error('Missing sheet: ' + name);
+  return sh;
+}
+
+function getConfig_() {
+  var sh = getSheet_(CONFIG_SHEET);
+  var data = sh.getDataRange().getValues();
+  var map = {};
+  for (var i = 1; i < data.length; i++) {
+    if (data[i][0]) map[String(data[i][0]).trim()] = data[i][1];
+  }
+  return map;
+}
+
+function setConfig_(key, value) {
+  var sh = getSheet_(CONFIG_SHEET);
+  var data = sh.getDataRange().getValues();
+  for (var i = 1; i < data.length; i++) {
+    if (String(data[i][0]).trim() === key) {
+      sh.getRange(i + 1, 2).setValue(value);
+      return;
+    }
+  }
+  sh.appendRow([key, value, '']);
+}
+
+function formatINR_(n) {
+  var num = Number(n) || 0;
+  return '₹' + num.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+}
+
+function formatDate_(d) {
+  if (!d) return '';
+  if (Object.prototype.toString.call(d) === '[object Date]') {
+    return Utilities.formatDate(d, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMM yyyy');
+  }
+  return String(d);
+}
+
+function monthLabel_(ym) {
+  if (!ym || String(ym).length < 7) return String(ym || '');
+  var parts = String(ym).split('-');
+  var y = parts[0];
+  var m = parseInt(parts[1], 10);
+  var names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return names[m - 1] + ' ' + y;
+}
+
+function getOwners_() {
+  var sh = getSheet_(OWNERS_SHEET);
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh
+    .getRange(2, 1, last, 5)
+    .getValues()
+    .filter(function (r) {
+      return r[0] && String(r[4] || 'Y').toUpperCase() !== 'N';
+    })
+    .map(function (r) {
+      return { flat: String(r[0]).trim(), name: String(r[1] || ''), due: Number(r[3]) || 0 };
+    });
+}
+
+function getMonthsList_() {
+  var sh = getSheet_(MONTHS_SHEET);
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh
+    .getRange(2, 1, last, 2)
+    .getValues()
+    .filter(function (r) {
+      return r[0];
+    })
+    .map(function (r) {
+      return { id: String(r[0]).trim(), label: String(r[1] || r[0]).trim() };
+    });
+}
+
+function findLedgerHeaderMap_(sh) {
+  var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  var map = {};
+  headers.forEach(function (h, i) {
+    map[String(h).trim()] = i;
+  });
+  return map;
+}
+
+function rowToObj_(row, map) {
+  var o = {};
+  Object.keys(map).forEach(function (k) {
+    o[k] = row[map[k]];
+  });
+  return o;
+}
+
+/** Sheets often coerces yyyy-MM into a Date — normalize back to yyyy-MM. */
+function normalizeForMonth_(v) {
+  if (v instanceof Date && !isNaN(v.getTime())) {
+    return Utilities.formatDate(v, 'UTC', 'yyyy-MM');
+  }
+  var s = String(v == null ? '' : v).trim();
+  if (/^\d{4}-\d{2}/.test(s)) return s.slice(0, 7);
+  return s;
+}
+
+function getLedgerRows_() {
+  var sh = getSheet_(LEDGER_SHEET);
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var map = findLedgerHeaderMap_(sh);
+  return sh
+    .getRange(2, 1, last, sh.getLastColumn())
+    .getValues()
+    .map(function (r) {
+      var o = rowToObj_(r, map);
+      if (o.ForMonth != null && o.ForMonth !== '') {
+        o.ForMonth = normalizeForMonth_(o.ForMonth);
+      }
+      return o;
+    });
+}
+
+function getFlatOutstanding_(flat) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(WHO_SHEET);
+  if (!sh) return null;
+  var data = sh.getDataRange().getValues();
+  for (var i = 2; i < data.length; i++) {
+    if (String(data[i][0]).trim() === String(flat).trim()) {
+      return Number(data[i][4]) || 0;
+    }
+  }
+  return null;
+}
+
+function appendLedgerRow_(obj) {
+  var sh = getSheet_(LEDGER_SHEET);
+  var forMonth = normalizeForMonth_(obj.forMonth || '');
+  sh.appendRow([
+    obj.date || new Date(),
+    obj.type,
+    obj.flat || '',
+    obj.category || '',
+    Number(obj.amount) || 0,
+    forMonth,
+    obj.utr || '',
+    obj.billLink || '',
+    obj.note || ''
+  ]);
+  // Force ForMonth as plain text so Sheets does not turn 2026-03 into a Date
+  var row = sh.getLastRow();
+  var map = findLedgerHeaderMap_(sh);
+  var col = map.ForMonth != null ? map.ForMonth + 1 : 6;
+  sh.getRange(row, col).setNumberFormat('@').setValue(forMonth);
+}
+
+/** Called from Payment.html */
+function savePayment(payload) {
+  if (!payload || !payload.flat) throw new Error('Choose a flat.');
+  if (!(Number(payload.amount) > 0)) throw new Error('Enter amount greater than 0.');
+  if (!payload.forMonth) throw new Error('Choose the month this payment is for.');
+  if (!payload.utr) throw new Error('Enter UPI / UTR reference.');
+
+  var beforeDue = getFlatOutstanding_(payload.flat);
+  appendLedgerRow_({
+    date: payload.date ? new Date(payload.date) : new Date(),
+    type: 'CREDIT',
+    flat: payload.flat,
+    category: 'Maintenance',
+    amount: payload.amount,
+    forMonth: payload.forMonth,
+    utr: payload.utr,
+    note: payload.note || ''
+  });
+
+  var remaining =
+    beforeDue === null ? null : Math.max(0, Number(beforeDue) - (Number(payload.amount) || 0));
+  var receipt = buildReceiptText_({
+    Flat: payload.flat,
+    Amount: payload.amount,
+    ForMonth: payload.forMonth,
+    UTR: payload.utr,
+    Date: payload.date ? new Date(payload.date) : new Date(),
+    Note: payload.note || '',
+    Remaining: remaining
+  });
+  writeWaDraft_('PaymentReceipt', receipt);
+  return { ok: true, receipt: receipt };
+}
+
+/** Called from Expense.html */
+function saveExpense(payload) {
+  if (!payload || !payload.category) throw new Error('Enter a category (e.g. Cleaning, Lift, Water).');
+  if (!(Number(payload.amount) > 0)) throw new Error('Enter amount greater than 0.');
+  if (!payload.forMonth) throw new Error('Choose the month.');
+  if (!payload.billLink || String(payload.billLink).indexOf('http') !== 0) {
+    throw new Error('Paste the Google Drive link to the bill photo/PDF (must start with http).');
+  }
+
+  appendLedgerRow_({
+    date: payload.date ? new Date(payload.date) : new Date(),
+    type: 'DEBIT',
+    category: payload.category,
+    amount: payload.amount,
+    forMonth: payload.forMonth,
+    billLink: payload.billLink,
+    note: payload.note || ''
+  });
+
+  var cfg = getConfig_();
+  var society = cfg.SocietyName || SOCIETY_NAME;
+  var msg = [
+    '🧾 Expense — ' + society,
+    payload.category + ' | ' + formatINR_(payload.amount) + ' | ' + monthLabel_(payload.forMonth),
+    'Date: ' + formatDate_(payload.date ? new Date(payload.date) : new Date()),
+    'Bill: ' + payload.billLink
+  ].join('\n');
+  writeWaDraft_('ExpenseNotice', msg);
+  return { ok: true, message: msg };
+}
+
+function buildReceiptText_(row) {
+  var cfg = getConfig_();
+  var society = cfg.SocietyName || SOCIETY_NAME;
+  var lines = [
+    '✅ Maintenance received — ' + society,
+    'Flat: ' + (row.Flat || '') + ' | ' + formatINR_(row.Amount) + ' | For: ' + monthLabel_(row.ForMonth),
+    'UTR: ' + (row.UTR || '') + ' | Date: ' + formatDate_(row.Date)
+  ];
+  if (row.Note) lines.push('Note: ' + row.Note);
+  if (row.Remaining !== null && row.Remaining !== undefined) {
+    if (Number(row.Remaining) > 0) lines.push('Still due: ' + formatINR_(row.Remaining));
+    else lines.push('Dues clear ✓');
+  }
+  return lines.join('\n');
+}
+
+function getFormBootstrap() {
+  var cfg = getConfig_();
+  var owners = getOwners_();
+  var months = getMonthsList_();
+  var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM-dd');
+  return {
+    society: cfg.SocietyName || SOCIETY_NAME,
+    summaryMonth: String(cfg.SummaryMonth || ''),
+    billsFolderUrl: String(cfg.BillsFolderUrl || ''),
+    today: today,
+    owners: owners,
+    months: months,
+    defaultDue: owners.length ? owners[0].due : Number(cfg.DefaultMonthlyDue) || 3000
+  };
+}
+
+function writeWaDraft_(key, value) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(WA_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(WA_SHEET);
+    sh.appendRow(['Key', 'Text']);
+    sh.hideSheet();
+  }
+  var data = sh.getDataRange().getValues();
+  for (var i = 1; i < data.length; i++) {
+    if (String(data[i][0]).trim() === key) {
+      sh.getRange(i + 1, 2).setValue(value);
+      return;
+    }
+  }
+  sh.appendRow([key, value]);
+}
+
+/** Dashboard numbers for Home / mobile API */
+function getDashboardData() {
+  var cfg = getConfig_();
+  var summaryMonth = String(cfg.SummaryMonth || '').trim();
+  var opening = Number(cfg.OpeningBalance) || 0;
+  var ledger = getLedgerRows_();
+  var credits = 0;
+  var debits = 0;
+  var monthCollections = 0;
+  var monthExpenses = 0;
+  ledger.forEach(function (r) {
+    var type = String(r.Type || '').toUpperCase();
+    var amt = Number(r.Amount) || 0;
+    var forMonth = String(r.ForMonth || '').trim();
+    if (type === 'CREDIT') {
+      credits += amt;
+      if (forMonth === summaryMonth) monthCollections += amt;
+    }
+    if (type === 'DEBIT') {
+      debits += amt;
+      if (forMonth === summaryMonth) monthExpenses += amt;
+    }
+  });
+  var who = [];
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(WHO_SHEET);
+  if (sh && sh.getLastRow() >= 3) {
+    var rows = sh.getRange(3, 1, Math.min(sh.getLastRow(), 17), 5).getValues();
+    rows.forEach(function (r) {
+      var flat = String(r[0] || '').trim();
+      var out = Number(r[4]) || 0;
+      // Skip blank / total rows so outstanding is not double-counted
+      if (!flat || /^total/i.test(flat) || out <= 0) return;
+      who.push({ flat: flat, name: String(r[1] || ''), outstanding: out });
+    });
+  }
+  var totalOutstanding = who.reduce(function (s, x) {
+    return s + x.outstanding;
+  }, 0);
+  return {
+    society: cfg.SocietyName || SOCIETY_NAME,
+    summaryMonth: summaryMonth,
+    summaryMonthLabel: monthLabel_(summaryMonth),
+    bankBalance: opening + credits - debits,
+    monthCollections: monthCollections,
+    monthExpenses: monthExpenses,
+    totalOutstanding: totalOutstanding,
+    whoOwes: who,
+    billsFolderUrl: String(cfg.BillsFolderUrl || ''),
+    sheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl()
+  };
+}
+
+/** WhatsApp monthly summary text (no UI) */
+function getMonthlySummaryText() {
+  var cfg = getConfig_();
+  var society = cfg.SocietyName || SOCIETY_NAME;
+  var summaryMonth = String(cfg.SummaryMonth || '').trim();
+  if (!summaryMonth) throw new Error('Set Config → SummaryMonth first (example: 2026-03).');
+
+  var opening = Number(cfg.OpeningBalance) || 0;
+  var owners = getOwners_();
+  var months = getMonthsList_().map(function (m) {
+    return m.id;
+  });
+  var ledger = getLedgerRows_();
+
+  var credits = 0;
+  var debits = 0;
+  var monthCollections = 0;
+  var monthExpenses = 0;
+  var flatsPaidForMonth = {};
+
+  ledger.forEach(function (r) {
+    var type = String(r.Type || '').toUpperCase();
+    var amt = Number(r.Amount) || 0;
+    var forMonth = String(r.ForMonth || '').trim();
+    if (type === 'CREDIT') {
+      credits += amt;
+      if (forMonth === summaryMonth) {
+        monthCollections += amt;
+        if (r.Flat) flatsPaidForMonth[String(r.Flat).trim()] = true;
+      }
+    }
+    if (type === 'DEBIT') {
+      debits += amt;
+      if (forMonth === summaryMonth) monthExpenses += amt;
+    }
+  });
+
+  var closing = opening + credits - debits;
+  var paidCount = 0;
+  owners.forEach(function (o) {
+    if (flatsPaidForMonth[o.flat]) paidCount++;
+  });
+
+  var monthsThrough = months.length ? months : months.filter(function (m) {
+    return m <= summaryMonth;
+  });
+
+  var arrearsLines = [];
+  var totalArrears = 0;
+  owners.forEach(function (o) {
+    var unpaid = [];
+    var owe = 0;
+    monthsThrough.forEach(function (m) {
+      var paid = 0;
+      ledger.forEach(function (r) {
+        if (
+          String(r.Type || '').toUpperCase() === 'CREDIT' &&
+          String(r.Flat || '').trim() === o.flat &&
+          String(r.ForMonth || '').trim() === m
+        ) {
+          paid += Number(r.Amount) || 0;
+        }
+      });
+      if (paid + 0.001 < o.due) {
+        unpaid.push(monthLabel_(m).split(' ')[0]);
+        owe += o.due - paid;
+      }
+    });
+    if (owe > 0.5) {
+      totalArrears += owe;
+      arrearsLines.push(o.flat + ' – ' + unpaid.join(', ') + ' (' + formatINR_(owe) + ')');
+    }
+  });
+
+  var billsFolder = cfg.BillsFolderUrl || '';
+  var ledgerUrl = SpreadsheetApp.getActiveSpreadsheet().getUrl();
+  var lines = [
+    '📊 ' + society + ' – ' + monthLabel_(summaryMonth) + ' summary',
+    '',
+    'Opening balance: ' + formatINR_(opening),
+    'Collections (' + monthLabel_(summaryMonth) + '): ' + formatINR_(monthCollections) + ' (' + paidCount + '/' + owners.length + ' flats)',
+    'Expenses (' + monthLabel_(summaryMonth) + '): ' + formatINR_(monthExpenses),
+    'Closing balance: ' + formatINR_(closing),
+    '',
+    'Arrears (as of ' + monthLabel_(summaryMonth) + '):'
+  ];
+  if (!arrearsLines.length) lines.push('None — all clear ✓');
+  else {
+    arrearsLines.forEach(function (l) {
+      lines.push(l);
+    });
+    lines.push('Total arrears: ' + formatINR_(totalArrears));
+  }
+  lines.push('');
+  if (billsFolder) lines.push('Bills folder: ' + billsFolder);
+  lines.push('Ledger: ' + ledgerUrl);
+
+  var text = lines.join('\n');
+  writeWaDraft_('MonthlySummary', text);
+  return text;
+}
+
+/** Admin helper — run from Apps Script editor if needed */
+function validateLedger() {
+  var rows = getLedgerRows_();
+  var issues = [];
+  rows.forEach(function (r, idx) {
+    var line = idx + 2;
+    var type = String(r.Type || '').toUpperCase();
+    var amt = Number(r.Amount) || 0;
+    if (!type) issues.push('Row ' + line + ': missing Type');
+    if (!(amt > 0)) issues.push('Row ' + line + ': Amount must be > 0');
+    if (type === 'CREDIT') {
+      if (!r.Flat) issues.push('Row ' + line + ': payment needs Flat');
+      if (!r.ForMonth) issues.push('Row ' + line + ': payment needs ForMonth');
+      if (!r.UTR) issues.push('Row ' + line + ': payment should have UTR');
+    }
+    if (type === 'DEBIT') {
+      if (!r.Category) issues.push('Row ' + line + ': expense needs Category');
+      if (!r.BillLink) issues.push('Row ' + line + ': expense needs Bill link');
+    }
+  });
+  var msg = issues.length ? 'Please fix:\n\n' + issues.slice(0, 25).join('\n') : 'Books look good ✓';
+  Logger.log(msg);
+  return { ok: !issues.length, issues: issues };
+}
+
+/** Admin helper — run from Apps Script editor if needed */
+function addNextMonth() {
+  var sh = getSheet_(MONTHS_SHEET);
+  var last = sh.getLastRow();
+  var lastMonth = last >= 2 ? String(sh.getRange(last, 1).getValue()).trim() : '';
+  var next;
+  if (!lastMonth) {
+    next = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Kolkata', 'yyyy-MM');
+  } else {
+    var parts = lastMonth.split('-');
+    var y = parseInt(parts[0], 10);
+    var m = parseInt(parts[1], 10) + 1;
+    if (m > 12) {
+      m = 1;
+      y++;
+    }
+    next = y + '-' + (m < 10 ? '0' + m : String(m));
+  }
+  sh.appendRow([next, monthLabel_(next)]);
+  setConfig_('SummaryMonth', next);
+  Logger.log('Added ' + monthLabel_(next) + '. Summary month is now ' + next + '.');
+  return next;
+}
