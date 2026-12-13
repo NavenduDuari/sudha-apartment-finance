@@ -21,13 +21,16 @@
         See <strong>DEPLOY_MOBILE.md</strong>.
       </div>
 
-      <div id="auth-gate" class="auth-gate">
+      <div id="auth-gate" class="auth-gate" hidden>
         <div class="auth-card">
           <h1>Sudha Apartment</h1>
-          <p>Sign in with Google to view Sudha finance.</p>
+          <p>Sign in with Google to use Admin tools.</p>
           <div id="google-btn" class="google-btn"></div>
           <p class="muted" id="auth-status">Loading Google sign-in…</p>
           <p class="err" id="auth-err"></p>
+          <button type="button" class="btn btn-ghost" id="auth-cancel" style="margin-top: 1rem; text-align: center">
+            Back to Member
+          </button>
         </div>
       </div>
 
@@ -293,21 +296,35 @@
           <p>Account and view</p>
         </header>
 
-        <p class="section-title">Signed in as</p>
-        <div class="card settings-card">
-          <p class="settings-email" id="user-label">—</p>
-          <button type="button" id="btn-signout" class="btn btn-ghost" style="margin-top: 0.75rem; text-align: center">
-            Sign out
-          </button>
+        <div id="settings-signed-out">
+          <p class="section-title">Admin sign-in</p>
+          <div class="card settings-card">
+            <p class="muted" style="margin: 0 0 0.85rem">
+              Member overview needs no login. Sign in only to record payments, expenses, and summaries.
+            </p>
+            <div id="google-btn-settings" class="google-btn"></div>
+            <p class="muted" id="settings-auth-status" style="margin-top: 0.75rem">Loading Google sign-in…</p>
+            <p class="err" id="settings-auth-err"></p>
+          </div>
         </div>
 
-        <div id="view-switch" hidden>
-          <p class="section-title">View</p>
+        <div id="settings-signed-in" hidden>
+          <p class="section-title">Signed in as</p>
           <div class="card settings-card">
-            <p class="muted" style="margin: 0 0 0.75rem">Switch between member overview and admin tools.</p>
-            <div class="view-switch view-switch-wide">
-              <button type="button" class="view-btn" data-view="member" id="view-member">Member</button>
-              <button type="button" class="view-btn" data-view="admin" id="view-admin">Admin</button>
+            <p class="settings-email" id="user-label">—</p>
+            <button type="button" id="btn-signout" class="btn btn-ghost" style="margin-top: 0.75rem; text-align: center">
+              Sign out
+            </button>
+          </div>
+
+          <div id="view-switch" hidden>
+            <p class="section-title">View</p>
+            <div class="card settings-card">
+              <p class="muted" style="margin: 0 0 0.75rem">Switch between member overview and admin tools.</p>
+              <div class="view-switch view-switch-wide">
+                <button type="button" class="view-btn" data-view="member" id="view-member">Member</button>
+                <button type="button" class="view-btn" data-view="admin" id="view-admin">Admin</button>
+              </div>
             </div>
           </div>
         </div>

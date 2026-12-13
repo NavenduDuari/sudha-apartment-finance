@@ -66,18 +66,39 @@
       .replace(/"/g, "&quot;");
   }
 
+  function isPublicAction(action) {
+    return action === "dashboard" || action === "notices" || action === "ledger";
+  }
+
+  function hasValidGoogleSession() {
+    return !!(googleIdToken && !tokenExpired(googleIdToken));
+  }
+
+  function updateSettingsAuthUi() {
+    var signedIn = hasValidGoogleSession() && !!signedInUser;
+    $("settings-signed-out").hidden = signedIn;
+    $("settings-signed-in").hidden = !signedIn;
+    if (signedIn) {
+      $("user-label").textContent = signedInUser.email || signedInUser.name || "Signed in";
+      $("view-switch").hidden = !isAdmin;
+      updateViewSwitcherUi();
+    } else {
+      $("view-switch").hidden = true;
+      $("user-label").textContent = "";
+    }
+  }
+
   function applyUserFromApi(user) {
     if (!user) return;
     isAdmin = !!user.isAdmin;
     signedInUser = user;
-    $("user-label").textContent = user.email || user.name || "Signed in";
-    $("view-switch").hidden = !isAdmin;
     if (!isAdmin) {
       currentView = "member";
       sessionStorage.setItem("sudha_view", "member");
     } else if (sessionStorage.getItem("sudha_view") === "admin") {
       currentView = "admin";
     }
+    updateSettingsAuthUi();
     updateViewSwitcherUi();
   }
 
@@ -85,23 +106,26 @@
     signedInUser = payload || null;
     if (!payload) {
       isAdmin = false;
-      $("view-switch").hidden = true;
-      $("bottom-nav").hidden = true;
-      $("user-label").textContent = "";
-      $("auth-gate").hidden = false;
-      return;
+      currentView = "member";
+      sessionStorage.setItem("sudha_view", "member");
     }
-    $("bottom-nav").hidden = false;
-    $("user-label").textContent = payload.email || payload.name || "Signed in";
     $("auth-gate").hidden = true;
+    $("bottom-nav").hidden = false;
+    updateSettingsAuthUi();
   }
 
   function clearGoogleSession() {
     googleIdToken = "";
     sessionStorage.removeItem("sudha_google_id_token");
-    setSignedInUi(null);
     bootstrap = null;
-    isAdmin = false;
+    setSignedInUi(null);
+  }
+
+  function requireAdminSignIn(message) {
+    $("auth-status").textContent = message || "Sign in to use Admin tools";
+    showErr("auth-err");
+    $("auth-gate").hidden = false;
+    renderGoogleButton();
   }
 
   function updateViewSwitcherUi() {
@@ -121,8 +145,15 @@
   }
 
   function setView(view) {
-    if (view === "admin" && !isAdmin) {
-      view = "member";
+    if (view === "admin") {
+      if (!hasValidGoogleSession()) {
+        requireAdminSignIn("Sign in to open Admin view");
+        return;
+      }
+      if (!isAdmin) {
+        toast("This account is not an admin");
+        view = "member";
+      }
     }
     currentView = view;
     sessionStorage.setItem("sudha_view", view);
@@ -131,21 +162,25 @@
   }
 
   function showScreen(name) {
-    if (!googleIdToken || tokenExpired(googleIdToken)) {
-      clearGoogleSession();
-      $("auth-status").textContent = "Sign in to continue";
-      return;
-    }
-
     if (name === "home") name = homeScreenId();
-    if ((name === "payment" || name === "expense" || name === "summary") && !isAdmin) {
-      name = "home-member";
-      currentView = "member";
-      updateViewSwitcherUi();
+
+    if (name === "home-admin" || name === "payment" || name === "expense" || name === "summary") {
+      if (!hasValidGoogleSession()) {
+        requireAdminSignIn("Sign in to use Admin tools");
+        return;
+      }
+      if (!isAdmin) {
+        currentView = "member";
+        sessionStorage.setItem("sudha_view", "member");
+        updateViewSwitcherUi();
+        name = "home-member";
+        toast("Admin access required");
+      }
     }
 
     var sub = name === "payment" || name === "expense" || name === "summary";
     $("bottom-nav").hidden = sub;
+    if (!sub) $("auth-gate").hidden = true;
 
     document.querySelectorAll(".screen").forEach(function (s) {
       s.classList.toggle("active", s.id === "screen-" + name);
@@ -160,10 +195,8 @@
       loadLedger();
     } else if (name === "settings") {
       updateBottomNav("settings");
-      $("user-label").textContent =
-        (signedInUser && (signedInUser.email || signedInUser.name)) || "Signed in";
-      $("view-switch").hidden = !isAdmin;
-      updateViewSwitcherUi();
+      updateSettingsAuthUi();
+      if (!hasValidGoogleSession()) renderGoogleButton();
     } else if (name === "payment") resetPayment();
     else if (name === "expense") resetExpense();
     else if (name === "summary") loadSummary();
@@ -180,29 +213,44 @@
       name: payload.name || payload.given_name || "",
     });
     showErr("auth-err");
+    showErr("settings-auth-err");
     $("auth-status").textContent = "Signed in";
+    $("settings-auth-status").textContent = "Signed in";
     api("me")
       .then(function () {
+        $("auth-gate").hidden = true;
+        if (isAdmin) {
+          currentView = "admin";
+          sessionStorage.setItem("sudha_view", "admin");
+        }
         showScreen("home");
       })
       .catch(function (err) {
+        clearGoogleSession();
         showErr("auth-err", err.message || String(err));
+        showErr("settings-auth-err", err.message || String(err));
+        requireAdminSignIn(err.message || "Sign in failed");
       });
   }
 
   /**
    * Call Apps Script Web App.
    * Uses text/plain body to avoid CORS preflight on POST.
+   * Public actions need only ApiToken; admin actions need Google ID token.
    */
   function api(action, payload) {
-    if (!googleIdToken || tokenExpired(googleIdToken)) {
-      clearGoogleSession();
-      return Promise.reject(new Error("Sign in with Google first."));
-    }
     payload = payload || {};
     payload.action = action;
     payload.token = token;
-    payload.googleIdToken = googleIdToken;
+
+    if (!isPublicAction(action)) {
+      if (!hasValidGoogleSession()) {
+        return Promise.reject(new Error("Sign in with Google first."));
+      }
+      payload.googleIdToken = googleIdToken;
+    } else if (hasValidGoogleSession()) {
+      payload.googleIdToken = googleIdToken;
+    }
 
     return fetch(apiUrl, {
       method: "POST",
@@ -222,10 +270,11 @@
         }
         if (!json.ok) {
           var err = json.error || "Request failed";
-          if (/sign in|expired|allowed|audience|Google/i.test(err)) {
+          if (!isPublicAction(action) && /sign in|expired|allowed|audience|Google|Admin access/i.test(err)) {
             clearGoogleSession();
             $("auth-status").textContent = err;
             showErr("auth-err", err);
+            showErr("settings-auth-err", err);
           }
           throw new Error(err);
         }
@@ -606,27 +655,10 @@
     window.open(url, "_blank", "noopener,noreferrer");
   }
 
-  function renderGoogleButton() {
-    if (!window.google || !google.accounts || !google.accounts.id) return;
-    if (!googleClientId || googleClientId.indexOf("PASTE_") === 0) {
-      $("auth-status").textContent = "Add googleClientId to config.js";
-      $("setup").classList.add("show");
-      return;
-    }
-    google.accounts.id.initialize({
-      client_id: googleClientId,
-      callback: function (response) {
-        if (!response || !response.credential) {
-          showErr("auth-err", "Google sign-in failed.");
-          return;
-        }
-        acceptGoogleCredential(response.credential);
-      },
-      auto_select: false,
-      cancel_on_tap_outside: true,
-    });
-    $("google-btn").innerHTML = "";
-    google.accounts.id.renderButton($("google-btn"), {
+  function renderGoogleButtonInto(el, statusEl) {
+    if (!el) return;
+    el.innerHTML = "";
+    google.accounts.id.renderButton(el, {
       type: "standard",
       theme: "outline",
       size: "large",
@@ -634,7 +666,31 @@
       shape: "pill",
       width: 280,
     });
-    $("auth-status").textContent = "Use your Google account";
+    if (statusEl) statusEl.textContent = "Use your Google account";
+  }
+
+  function renderGoogleButton() {
+    if (!window.google || !google.accounts || !google.accounts.id) return;
+    if (!googleClientId || googleClientId.indexOf("PASTE_") === 0) {
+      $("auth-status").textContent = "Add googleClientId to config.js";
+      $("settings-auth-status").textContent = "Add googleClientId to config.js";
+      return;
+    }
+    google.accounts.id.initialize({
+      client_id: googleClientId,
+      callback: function (response) {
+        if (!response || !response.credential) {
+          showErr("auth-err", "Google sign-in failed.");
+          showErr("settings-auth-err", "Google sign-in failed.");
+          return;
+        }
+        acceptGoogleCredential(response.credential);
+      },
+      auto_select: false,
+      cancel_on_tap_outside: true,
+    });
+    renderGoogleButtonInto($("google-btn"), $("auth-status"));
+    renderGoogleButtonInto($("google-btn-settings"), $("settings-auth-status"));
   }
 
   function waitForGis(attempt) {
@@ -645,6 +701,8 @@
     }
     if (attempt > 40) {
       $("auth-status").textContent = "Could not load Google sign-in. Check network / adblock.";
+      $("settings-auth-status").textContent =
+        "Could not load Google sign-in. Check network / adblock.";
       return;
     }
     setTimeout(function () {
@@ -693,7 +751,17 @@
       google.accounts.id.disableAutoSelect();
     }
     $("auth-status").textContent = "Signed out";
+    $("settings-auth-status").textContent = "Signed out";
     renderGoogleButton();
+    showScreen("home");
+  });
+
+  $("auth-cancel").addEventListener("click", function () {
+    $("auth-gate").hidden = true;
+    currentView = "member";
+    sessionStorage.setItem("sudha_view", "member");
+    updateViewSwitcherUi();
+    showScreen("home");
   });
 
   bindPhotoInput("pay-photo", "pay", "pay-err");
@@ -772,23 +840,23 @@
       });
   });
 
-  // Boot
+  // Boot — Member view needs only apiUrl + token
   var configMissing =
-    !apiUrl ||
-    !token ||
-    apiUrl.indexOf("PASTE_") === 0 ||
-    token.indexOf("PASTE_") === 0 ||
-    !googleClientId ||
-    googleClientId.indexOf("PASTE_") === 0;
+    !apiUrl || !token || apiUrl.indexOf("PASTE_") === 0 || token.indexOf("PASTE_") === 0;
 
   if (configMissing) {
     $("setup").classList.add("show");
-    $("auth-status").textContent = "Finish config.js (apiUrl, token, googleClientId)";
+  } else {
+    $("setup").classList.remove("show");
+    $("bottom-nav").hidden = false;
+    $("auth-gate").hidden = true;
+    currentView = "member";
+    sessionStorage.setItem("sudha_view", "member");
   }
 
   waitForGis();
 
-  if (googleIdToken && !tokenExpired(googleIdToken) && !configMissing) {
+  if (!configMissing && hasValidGoogleSession()) {
     var existing = parseJwtPayload(googleIdToken) || {};
     setSignedInUi({
       email: existing.email || "",
@@ -796,12 +864,19 @@
     });
     api("me")
       .then(function () {
+        if (isAdmin && sessionStorage.getItem("sudha_view") === "admin") {
+          currentView = "admin";
+        } else {
+          currentView = "member";
+        }
         showScreen("home");
       })
-      .catch(function (err) {
-        showErr("auth-err", err.message || String(err));
+      .catch(function () {
+        clearGoogleSession();
+        showScreen("home");
       });
-  } else if (googleIdToken && tokenExpired(googleIdToken)) {
-    clearGoogleSession();
+  } else {
+    if (googleIdToken && tokenExpired(googleIdToken)) clearGoogleSession();
+    if (!configMissing) showScreen("home");
   }
 })();

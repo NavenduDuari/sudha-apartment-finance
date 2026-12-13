@@ -49,7 +49,7 @@ If you change `Api.gs` / `Code.gs` later: **Deploy → Manage deployments → Ed
 | Key | Value |
 |-----|--------|
 | `GoogleClientId` | the Client ID from above |
-| `AllowedEmails` | optional — who may sign in (comma-separated) |
+| `AllowedEmails` | optional — who may Google sign-in (admins); ignored for Member reads |
 | `AdminEmails` | who can use **Admin** view / record payment & expense |
 
 Or in Apps Script run:
@@ -60,7 +60,9 @@ setupGoogleAuth('YOUR_CLIENT_ID.apps.googleusercontent.com', 'you@gmail.com')
 
 Then add Config row `AdminEmails` = `you@gmail.com` (treasurer emails).
 
-If `AllowedEmails` is blank, any verified Google account can sign in (still needs the ApiToken).  
+**Member** home / ledger / notices need **no Google login** (ApiToken in the web app only).  
+**Admin** needs Google Sign-In + `AdminEmails`.  
+If `AllowedEmails` is set, it only applies when signing in with Google.  
 If `AdminEmails` is blank, nobody gets Admin (Member-only).
 
 ### Notices sheet
@@ -93,10 +95,10 @@ GitHub Pages secrets (this repo):
 
 ## 6. Everyday (mobile)
 
-1. Open the Pages URL → **Sign in with Google**
-2. Bottom nav: **Home** / **Ledger** (view-only)
-3. Top-right: **Member | Admin** switch (Admin only if your email is in `AdminEmails`)
-4. Admin: record payment / expense / WhatsApp summary  
+1. Open the Pages URL — **Member** overview loads with no login  
+2. Bottom nav: **Home** / **Ledger** / **Settings**  
+3. Treasurers: **Settings → Sign in with Google**, then switch to **Admin** (email must be in `AdminEmails`)  
+4. Admin: record payment / expense / WhatsApp summary (**Send on WhatsApp**)  
 5. Member: account overview, notice board, defaulters  
 6. Photos upload to Drive **Bills**; Google email saved in Ledger **EnteredBy**
 

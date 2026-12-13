@@ -85,6 +85,11 @@ body {
   font-size: 0.95rem;
 }
 
+#settings-signed-out[hidden],
+#settings-signed-in[hidden] {
+  display: none !important;
+}
+
 .bottom-nav {
   position: fixed;
   left: 50%;

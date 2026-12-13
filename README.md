@@ -22,10 +22,10 @@
 
 ## Everyday
 
-Open https://navenduduari.github.io/sudha-apartment-finance/ → **Sign in with Google**.
+Open https://navenduduari.github.io/sudha-apartment-finance/
 
-- **Member** home: balance overview, notices, defaulters  
-- **Admin** home (Config `AdminEmails`): record payment / expense / summary  
-- Bottom nav: Home · Ledger (view-only)
+- **Member** (no login): balance, notices, defaulters, ledger  
+- **Admin** (Google Sign-In + Config `AdminEmails`): record payment / expense / summary  
+- Bottom nav: Home · Ledger · Settings  
 
-Each save stores your Google email in Ledger **EnteredBy**.
+Admin saves store your Google email in Ledger **EnteredBy**.

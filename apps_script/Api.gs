@@ -6,13 +6,21 @@
  *   Who has access: Anyone
  *
  * Auth:
- *   1) Config ApiToken must match web/config.js token
- *   2) Google ID token (Sign in with Google) — email recorded as EnteredBy
- *   3) Optional Config AllowedEmails allowlist (comma-separated)
- *   4) Config AdminEmails — who can use Admin view / write actions
+ *   1) Config ApiToken must match web/config.js token (all actions)
+ *   2) Member reads (dashboard / notices / ledger): token only — no Google login
+ *   3) Admin actions: Google ID token + Config AdminEmails
+ *   4) Optional Config AllowedEmails — only checked when verifying Google sign-in
  *
  * Also set Config GoogleClientId to your OAuth Web client ID.
  */
+
+function isPublicAction_(action) {
+  return (
+    action === 'dashboard' ||
+    action === 'notices' ||
+    action === 'ledger'
+  );
+}
 
 function enrichUser_(user) {
   user = user || {};
@@ -29,34 +37,41 @@ function assertAdmin_(user) {
 function handleApiAction_(action, body, user) {
   body = body || {};
   if (action === 'dashboard') return getDashboardData();
-  if (action === 'bootstrap') return getFormBootstrap();
-  if (action === 'summary') {
-    assertAdmin_(user);
-    return { text: getMonthlySummaryText() };
-  }
-  if (action === 'me') return user;
   if (action === 'notices') return { notices: getNotices() };
   if (action === 'ledger') return { rows: getLedgerTable(body.limit || 50) };
-  if (action === 'payment') {
-    assertAdmin_(user);
-    return savePayment(body);
-  }
-  if (action === 'expense') {
-    assertAdmin_(user);
-    return saveExpense(body);
-  }
+
+  // Admin-only below
+  assertAdmin_(user);
+  if (action === 'bootstrap') return getFormBootstrap();
+  if (action === 'summary') return { text: getMonthlySummaryText() };
+  if (action === 'me') return user;
+  if (action === 'payment') return savePayment(body);
+  if (action === 'expense') return saveExpense(body);
   throw new Error('Unknown action: ' + action);
+}
+
+function runApi_(params) {
+  params = params || {};
+  assertToken_(params.token);
+  var action = String(params.action || 'dashboard').toLowerCase();
+  var user = null;
+
+  if (!isPublicAction_(action)) {
+    user = enrichUser_(assertGoogleUser_(params.googleIdToken));
+    params.enteredBy = user.email;
+    params.enteredByName = user.name;
+  }
+
+  var result = handleApiAction_(action, params, user);
+  var out = { ok: true, data: result };
+  if (user) out.user = user;
+  return out;
 }
 
 function doGet(e) {
   try {
     e = e || {};
-    var p = e.parameter || {};
-    assertToken_(p.token);
-    var user = enrichUser_(assertGoogleUser_(p.googleIdToken));
-    var action = String(p.action || 'dashboard').toLowerCase();
-    var result = handleApiAction_(action, p, user);
-    return jsonOut_({ ok: true, data: result, user: user });
+    return jsonOut_(runApi_(e.parameter || {}));
   } catch (err) {
     return jsonOut_({ ok: false, error: String(err.message || err) });
   }
@@ -70,14 +85,7 @@ function doPost(e) {
     } else if (e && e.parameter) {
       body = e.parameter;
     }
-    assertToken_(body.token);
-    var user = enrichUser_(assertGoogleUser_(body.googleIdToken));
-    body.enteredBy = user.email;
-    body.enteredByName = user.name;
-
-    var action = String(body.action || '').toLowerCase();
-    var result = handleApiAction_(action, body, user);
-    return jsonOut_({ ok: true, data: result, user: user });
+    return jsonOut_(runApi_(body));
   } catch (err) {
     return jsonOut_({ ok: false, error: String(err.message || err) });
   }
