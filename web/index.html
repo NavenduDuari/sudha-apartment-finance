@@ -46,16 +46,16 @@
 
         <div class="kpis">
           <div class="kpi">
-            <div class="label">Bank balance</div>
-            <div class="value" id="kpi-bank">—</div>
-          </div>
-          <div class="kpi">
             <div class="label">Month in</div>
             <div class="value" id="kpi-in">—</div>
           </div>
           <div class="kpi">
             <div class="label">Month out</div>
             <div class="value warn" id="kpi-out">—</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Bank balance</div>
+            <div class="value" id="kpi-bank">—</div>
           </div>
           <div class="kpi">
             <div class="label">Still owed</div>
@@ -72,10 +72,19 @@
             Record an expense
             <small>Bill photo required</small>
           </button>
+          <button class="btn btn-secondary" type="button" data-go="notice">
+            Post a notice
+            <small>Announcement or poll · WhatsApp share</small>
+          </button>
           <button class="btn btn-secondary" type="button" data-go="summary">
             Monthly WhatsApp summary
             <small>Collections, expenses, arrears</small>
           </button>
+        </div>
+
+        <p class="section-title">Notice board</p>
+        <div class="card" id="admin-notice-list">
+          <p class="muted">Loading…</p>
         </div>
 
         <p class="section-title">Who still owes</p>
@@ -99,16 +108,16 @@
 
         <div class="kpis">
           <div class="kpi">
-            <div class="label">Bank balance</div>
-            <div class="value" id="mem-kpi-bank">—</div>
-          </div>
-          <div class="kpi">
             <div class="label">Month in</div>
             <div class="value" id="mem-kpi-in">—</div>
           </div>
           <div class="kpi">
             <div class="label">Month out</div>
             <div class="value warn" id="mem-kpi-out">—</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Bank balance</div>
+            <div class="value" id="mem-kpi-bank">—</div>
           </div>
           <div class="kpi">
             <div class="label">Still owed</div>
@@ -158,6 +167,46 @@
           </div>
         </div>
         <button class="btn btn-ghost" type="button" id="btn-refresh-ledger">Refresh</button>
+      </section>
+
+      <!-- NOTICE / POLL -->
+      <section id="screen-notice" class="screen">
+        <div class="topbar">
+          <button class="back" type="button" data-go="home" aria-label="Back">←</button>
+          <h2>Post a notice</h2>
+        </div>
+        <div class="card form-box" id="notice-form">
+          <label for="notice-title">Title</label>
+          <input id="notice-title" autocomplete="off" placeholder="e.g. Water tank cleaning Sunday" />
+          <label for="notice-body">Message (optional)</label>
+          <textarea id="notice-body" rows="4" placeholder="Details for residents…"></textarea>
+          <p class="section-title" style="margin-top: 1rem">Poll options (optional)</p>
+          <p class="muted">Fill at least 2 to make this a poll. Leave blank for a plain notice.</p>
+          <label for="poll-opt-1">Option 1</label>
+          <input id="poll-opt-1" autocomplete="off" placeholder="Yes" />
+          <label for="poll-opt-2">Option 2</label>
+          <input id="poll-opt-2" autocomplete="off" placeholder="No" />
+          <label for="poll-opt-3">Option 3</label>
+          <input id="poll-opt-3" autocomplete="off" placeholder="Optional" />
+          <label for="poll-opt-4">Option 4</label>
+          <input id="poll-opt-4" autocomplete="off" placeholder="Optional" />
+          <p class="err" id="notice-err"></p>
+          <button class="btn btn-primary" type="button" id="notice-save" style="margin-top: 1rem; text-align: center">
+            Post
+          </button>
+        </div>
+        <div class="card ok-box" id="notice-ok">
+          <p class="section-title" style="color: var(--ok)">Posted ✓</p>
+          <p class="muted">Opens WhatsApp with this message — pick the group, then Send.</p>
+          <textarea id="notice-wa-text" readonly></textarea>
+          <button class="btn btn-primary" type="button" data-wa="notice-wa-text" style="margin-top: 0.75rem; text-align: center">
+            Send on WhatsApp
+          </button>
+          <button class="btn btn-ghost" type="button" data-copy="notice-wa-text" style="margin-top: 0.5rem; text-align: center">
+            Copy text
+          </button>
+          <button class="btn btn-ghost" type="button" data-go="home" style="margin-top: 0.5rem">Done</button>
+        </div>
       </section>
 
       <!-- PAYMENT -->

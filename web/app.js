@@ -69,8 +69,16 @@
   }
 
   function isPublicAction(action) {
-    return action === "dashboard" || action === "notices" || action === "ledger";
+    return (
+      action === "dashboard" ||
+      action === "notices" ||
+      action === "ledger" ||
+      action === "vote"
+    );
   }
+
+  var noticeFlatsCache = [];
+  var noticesById = {};
 
   function hasValidGoogleSession() {
     return !!(googleIdToken && !tokenExpired(googleIdToken));
@@ -166,7 +174,13 @@
   function showScreen(name) {
     if (name === "home") name = homeScreenId();
 
-    if (name === "home-admin" || name === "payment" || name === "expense" || name === "summary") {
+    if (
+      name === "home-admin" ||
+      name === "payment" ||
+      name === "expense" ||
+      name === "summary" ||
+      name === "notice"
+    ) {
       if (!hasValidGoogleSession()) {
         requireAdminSignIn("Sign in to use Admin tools");
         return;
@@ -180,7 +194,11 @@
       }
     }
 
-    var sub = name === "payment" || name === "expense" || name === "summary";
+    var sub =
+      name === "payment" ||
+      name === "expense" ||
+      name === "summary" ||
+      name === "notice";
     $("bottom-nav").hidden = sub;
     if (!sub) $("auth-gate").hidden = true;
 
@@ -202,6 +220,7 @@
     } else if (name === "payment") resetPayment();
     else if (name === "expense") resetExpense();
     else if (name === "summary") loadSummary();
+    else if (name === "notice") resetNoticeForm();
 
     window.scrollTo(0, 0);
   }
@@ -478,6 +497,147 @@
     });
   }
 
+  function flatSelectHtml(flats, selectClass) {
+    var opts =
+      '<option value="">Select flat…</option>' +
+      (flats || [])
+        .map(function (f) {
+          return (
+            '<option value="' +
+            escapeHtml(f.flat) +
+            '">' +
+            escapeHtml(f.flat + (f.name ? " — " + f.name : "")) +
+            "</option>"
+          );
+        })
+        .join("");
+    return (
+      '<label>Your flat</label><select class="' +
+      (selectClass || "vote-flat") +
+      '">' +
+      opts +
+      "</select>"
+    );
+  }
+
+  function renderNoticeArticle(n, opts) {
+    opts = opts || {};
+    var allowVote = !!opts.allowVote;
+    var allowShare = !!opts.allowShare;
+    var isPoll = n.kind === "poll";
+    var html =
+      '<article class="notice-item" data-notice-id="' +
+      escapeHtml(n.id || "") +
+      '">' +
+      (isPoll ? '<div class="poll-badge">Poll</div>' : "") +
+      (n.date ? '<div class="notice-date">' + escapeHtml(n.date) + "</div>" : "") +
+      '<div class="notice-title">' +
+      escapeHtml(n.title || "Notice") +
+      "</div>" +
+      (n.body ? '<p class="notice-body">' + escapeHtml(n.body) + "</p>" : "");
+
+    if (isPoll && n.options && n.options.length) {
+      html +=
+        '<ul class="poll-options">' +
+        n.options
+          .map(function (o) {
+            return (
+              "<li><span>" +
+              escapeHtml(o.label) +
+              '</span><span class="poll-count">' +
+              (o.count || 0) +
+              "</span></li>"
+            );
+          })
+          .join("") +
+        "</ul>" +
+        '<p class="poll-voters">' +
+        (n.totalVotes || 0) +
+        " vote" +
+        ((n.totalVotes || 0) === 1 ? "" : "s") +
+        (n.voters && n.voters.length
+          ? " · " +
+            n.voters
+              .map(function (v) {
+                return escapeHtml(v.flat + "→" + v.choice);
+              })
+              .join(", ")
+          : "") +
+        "</p>";
+
+      if (allowVote) {
+        html +=
+          '<div class="poll-vote">' +
+          flatSelectHtml(noticeFlatsCache) +
+          '<div class="poll-choice-row">' +
+          n.options
+            .map(function (o, i) {
+              var id = "vote-" + escapeHtml(n.id) + "-" + i;
+              return (
+                '<label for="' +
+                id +
+                '"><input type="radio" name="vote-' +
+                escapeHtml(n.id) +
+                '" id="' +
+                id +
+                '" value="' +
+                escapeHtml(o.label) +
+                '" /> ' +
+                escapeHtml(o.label) +
+                "</label>"
+              );
+            })
+            .join("") +
+          "</div>" +
+          '<button type="button" class="btn btn-secondary vote-btn" data-vote-id="' +
+          escapeHtml(n.id) +
+          '">Vote</button>' +
+          '<p class="err vote-err" hidden></p>' +
+          "</div>";
+      }
+    }
+
+    if (allowShare && n.id) {
+      html +=
+        '<button type="button" class="btn btn-ghost notice-share" data-share-id="' +
+        escapeHtml(n.id) +
+        '">Share on WhatsApp</button>';
+    }
+
+    html += "</article>";
+    return html;
+  }
+
+  function renderNoticeBoard(el, notices, opts) {
+    if (!el) return;
+    (notices || []).forEach(function (n) {
+      if (n && n.id) noticesById[n.id] = n;
+    });
+    if (!notices || !notices.length) {
+      el.innerHTML = '<p class="muted">No notices yet.</p>';
+      return;
+    }
+    el.innerHTML = notices
+      .map(function (n) {
+        return renderNoticeArticle(n, opts);
+      })
+      .join("");
+  }
+
+  function openWhatsAppText(text) {
+    text = String(text || "").trim();
+    if (!text) {
+      toast("Nothing to send");
+      return;
+    }
+    var phone = String(cfg.whatsappPhone || "").replace(/\D/g, "");
+    var url =
+      (phone
+        ? "https://wa.me/" + phone + "?text="
+        : "https://wa.me/?text=") + encodeURIComponent(text);
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
   function loadAdminHome() {
     if (!apiUrl || !token) {
       $("setup").classList.add("show");
@@ -486,12 +646,20 @@
     }
     $("setup").classList.remove("show");
     $("home-status").textContent = "Refreshing…";
+    $("admin-notice-list").innerHTML = '<p class="muted">Loading…</p>';
     var month = ($("admin-month") && $("admin-month").value) || homeMonth || "";
-    api("dashboard", month ? { month: month } : {})
-      .then(function (d) {
+    Promise.all([api("dashboard", month ? { month: month } : {}), api("notices")])
+      .then(function (pair) {
+        var d = pair[0];
+        var noticeData = pair[1] || {};
+        noticeFlatsCache = noticeData.flats || noticeFlatsCache || [];
         syncHomeMonthSelects(d.months || monthsCache, d.summaryMonth);
         fillKpis("kpi-", d);
         renderOweList($("owe-list"), d.whoOwes);
+        renderNoticeBoard($("admin-notice-list"), noticeData.notices || [], {
+          allowShare: true,
+          allowVote: false,
+        });
         $("home-status").textContent = d.summaryMonthLabel
           ? "Showing in/out for " + d.summaryMonthLabel
           : "";
@@ -499,6 +667,7 @@
       .catch(function (err) {
         $("home-status").textContent = err.message || String(err);
         $("owe-list").innerHTML = '<p class="muted">Could not load dues.</p>';
+        $("admin-notice-list").innerHTML = '<p class="muted">Could not load notices.</p>';
       });
   }
 
@@ -514,36 +683,38 @@
     Promise.all([api("dashboard", month ? { month: month } : {}), api("notices")])
       .then(function (pair) {
         var d = pair[0];
-        var notices = (pair[1] && pair[1].notices) || [];
+        var noticeData = pair[1] || {};
+        var notices = noticeData.notices || [];
+        noticeFlatsCache = noticeData.flats || [];
         syncHomeMonthSelects(d.months || monthsCache, d.summaryMonth);
         fillKpis("mem-kpi-", d);
         renderOweList($("mem-owe-list"), d.whoOwes);
         $("mem-home-status").textContent = d.summaryMonthLabel
           ? "Showing in/out for " + d.summaryMonthLabel
           : "";
-        if (!notices.length) {
-          $("notice-list").innerHTML = '<p class="muted">No notices yet.</p>';
-        } else {
-          $("notice-list").innerHTML = notices
-            .map(function (n) {
-              return (
-                '<article class="notice-item">' +
-                (n.date ? '<div class="notice-date">' + escapeHtml(n.date) + "</div>" : "") +
-                '<div class="notice-title">' +
-                escapeHtml(n.title) +
-                "</div>" +
-                (n.body ? '<p class="notice-body">' + escapeHtml(n.body) + "</p>" : "") +
-                "</article>"
-              );
-            })
-            .join("");
-        }
+        renderNoticeBoard($("notice-list"), notices, {
+          allowVote: true,
+          allowShare: false,
+        });
       })
       .catch(function (err) {
         $("mem-home-status").textContent = err.message || String(err);
         $("notice-list").innerHTML = '<p class="muted">Could not load notices.</p>';
         $("mem-owe-list").innerHTML = '<p class="muted">Could not load dues.</p>';
       });
+  }
+
+  function resetNoticeForm() {
+    $("notice-form").classList.remove("hide");
+    $("notice-ok").classList.remove("show");
+    showErr("notice-err");
+    $("notice-title").value = "";
+    $("notice-body").value = "";
+    $("poll-opt-1").value = "";
+    $("poll-opt-2").value = "";
+    $("poll-opt-3").value = "";
+    $("poll-opt-4").value = "";
+    $("notice-wa-text").value = "";
   }
 
   function loadLedger() {
@@ -894,6 +1065,104 @@
         btn.disabled = false;
         btn.textContent = "Save expense";
         showErr("exp-err", err.message || String(err));
+      });
+  });
+
+  $("notice-save").addEventListener("click", function () {
+    showErr("notice-err");
+    var title = $("notice-title").value.trim();
+    if (!title) {
+      showErr("notice-err", "Title is required.");
+      return;
+    }
+    var options = [$("poll-opt-1"), $("poll-opt-2"), $("poll-opt-3"), $("poll-opt-4")]
+      .map(function (el) {
+        return el.value.trim();
+      })
+      .filter(function (s) {
+        return !!s;
+      });
+    if (options.length === 1) {
+      showErr("notice-err", "Add at least 2 poll options, or leave all blank for a plain notice.");
+      return;
+    }
+    var btn = $("notice-save");
+    btn.disabled = true;
+    btn.textContent = "Posting…";
+    api("notice", {
+      title: title,
+      body: $("notice-body").value.trim(),
+      options: options,
+    })
+      .then(function (res) {
+        var notice = (res && res.notice) || {};
+        if (notice.id) noticesById[notice.id] = notice;
+        $("notice-form").classList.add("hide");
+        $("notice-ok").classList.add("show");
+        $("notice-wa-text").value = notice.waText || notice.waAnnounceText || "";
+        btn.disabled = false;
+        btn.textContent = "Post";
+      })
+      .catch(function (err) {
+        btn.disabled = false;
+        btn.textContent = "Post";
+        showErr("notice-err", err.message || String(err));
+      });
+  });
+
+  document.addEventListener("click", function (ev) {
+    var shareBtn = ev.target.closest && ev.target.closest("[data-share-id]");
+    if (shareBtn) {
+      var sid = shareBtn.getAttribute("data-share-id");
+      var sn = noticesById[sid];
+      openWhatsAppText(sn && sn.waText);
+      return;
+    }
+    var voteBtn = ev.target.closest && ev.target.closest(".vote-btn");
+    if (!voteBtn) return;
+    var article = voteBtn.closest(".notice-item");
+    if (!article) return;
+    var noticeId = voteBtn.getAttribute("data-vote-id");
+    var flatSel = article.querySelector(".vote-flat");
+    var choiceEl = article.querySelector('input[type="radio"]:checked');
+    var errEl = article.querySelector(".vote-err");
+    if (errEl) {
+      errEl.hidden = true;
+      errEl.textContent = "";
+    }
+    var flat = flatSel ? flatSel.value : "";
+    var choice = choiceEl ? choiceEl.value : "";
+    if (!flat || !choice) {
+      if (errEl) {
+        errEl.hidden = false;
+        errEl.textContent = "Pick your flat and an option.";
+      }
+      return;
+    }
+    voteBtn.disabled = true;
+    voteBtn.textContent = "Saving…";
+    api("vote", { noticeId: noticeId, flat: flat, choice: choice })
+      .then(function (res) {
+        var updated = (res && res.notice) || null;
+        if (updated && updated.id) {
+          noticesById[updated.id] = updated;
+          var parent = article.parentNode;
+          var allowVote = parent && parent.id === "notice-list";
+          var allowShare = parent && parent.id === "admin-notice-list";
+          article.outerHTML = renderNoticeArticle(updated, {
+            allowVote: allowVote,
+            allowShare: allowShare,
+          });
+        }
+        toast("Vote saved");
+      })
+      .catch(function (err) {
+        voteBtn.disabled = false;
+        voteBtn.textContent = "Vote";
+        if (errEl) {
+          errEl.hidden = false;
+          errEl.textContent = err.message || String(err);
+        }
       });
   });
 

@@ -24,8 +24,8 @@
 
 Open https://navenduduari.github.io/sudha-apartment-finance/
 
-- **Member** (no login): balance, notices, defaulters, ledger  
-- **Admin** (Google Sign-In + Config `AdminEmails`): record payment / expense / summary  
+- **Member** (no login): balance, notices/polls (vote by flat), defaulters, ledger  
+- **Admin** (Google Sign-In + Config `AdminEmails`): payment / expense / notice or poll / summary + WhatsApp share  
 - Bottom nav: Home · Ledger · Settings  
 
 Admin saves store your Google email in Ledger **EnteredBy**.

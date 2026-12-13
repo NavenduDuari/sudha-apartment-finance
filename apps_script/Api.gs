@@ -7,8 +7,8 @@
  *
  * Auth:
  *   1) Config ApiToken must match web/config.js token (all actions)
- *   2) Member reads (dashboard / notices / ledger): token only — no Google login
- *   3) Admin actions: Google ID token + Config AdminEmails
+ *   2) Member reads (dashboard / notices / ledger) + vote: token only — no Google login
+ *   3) Admin actions (payment / expense / notice / summary): Google ID token + Config AdminEmails
  *   4) Optional Config AllowedEmails — only checked when verifying Google sign-in
  *
  * Also set Config GoogleClientId to your OAuth Web client ID.
@@ -18,7 +18,8 @@ function isPublicAction_(action) {
   return (
     action === 'dashboard' ||
     action === 'notices' ||
-    action === 'ledger'
+    action === 'ledger' ||
+    action === 'vote'
   );
 }
 
@@ -39,8 +40,9 @@ function handleApiAction_(action, body, user) {
   if (action === 'dashboard') {
     return getDashboardData(body.month || body.forMonth || '');
   }
-  if (action === 'notices') return { notices: getNotices() };
+  if (action === 'notices') return getNotices();
   if (action === 'ledger') return { rows: getLedgerTable(body.limit || 50) };
+  if (action === 'vote') return castVote(body);
 
   // Admin-only below
   assertAdmin_(user);
@@ -51,6 +53,7 @@ function handleApiAction_(action, body, user) {
   if (action === 'me') return user;
   if (action === 'payment') return savePayment(body);
   if (action === 'expense') return saveExpense(body);
+  if (action === 'notice') return saveNotice(body);
   throw new Error('Unknown action: ' + action);
 }
 

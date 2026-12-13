@@ -11,6 +11,7 @@ var WHO_SHEET = 'WhoOwes';
 var HOME_SHEET = 'Home';
 var WA_SHEET = 'WA_Drafts';
 var NOTICES_SHEET = 'Notices';
+var VOTES_SHEET = 'Votes';
 
 function parseEmailList_(raw) {
   return String(raw || '')
@@ -518,38 +519,347 @@ function writeWaDraft_(key, value) {
   sh.appendRow([key, value]);
 }
 
-/** Notice board — Date / Title / Body sheet (auto-create header if missing). */
-function getNotices() {
+function ensureNoticesSheet_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(NOTICES_SHEET);
   if (!sh) {
     sh = ss.insertSheet(NOTICES_SHEET);
-    sh.appendRow(['Date', 'Title', 'Body']);
+    sh.appendRow(['Date', 'Title', 'Body', 'Kind', 'Options', 'NoticeId']);
     sh.setFrozenRows(1);
-    return [];
+    return sh;
   }
+  // Migrate header if older 3-column layout
+  var headers = sh.getRange(1, 1, 1, Math.max(6, sh.getLastColumn())).getValues()[0];
+  if (String(headers[3] || '').trim() === '') sh.getRange(1, 4).setValue('Kind');
+  if (String(headers[4] || '').trim() === '') sh.getRange(1, 5).setValue('Options');
+  if (String(headers[5] || '').trim() === '') sh.getRange(1, 6).setValue('NoticeId');
+  return sh;
+}
+
+function ensureVotesSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(VOTES_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(VOTES_SHEET);
+    sh.appendRow(['NoticeId', 'Flat', 'Choice', 'At']);
+    sh.setFrozenRows(1);
+    sh.hideSheet();
+  }
+  return sh;
+}
+
+function parsePollOptions_(raw) {
+  if (Array.isArray(raw)) {
+    return raw
+      .map(function (s) {
+        return String(s || '').trim();
+      })
+      .filter(function (s) {
+        return !!s;
+      })
+      .slice(0, 4);
+  }
+  return String(raw || '')
+    .split('|')
+    .map(function (s) {
+      return String(s || '').trim();
+    })
+    .filter(function (s) {
+      return !!s;
+    })
+    .slice(0, 4);
+}
+
+function formatNoticeDateDisplay_(v) {
+  if (v instanceof Date && !isNaN(v.getTime())) {
+    return Utilities.formatDate(
+      v,
+      Session.getScriptTimeZone() || 'Asia/Kolkata',
+      'dd MMM yyyy'
+    );
+  }
+  return String(v || '').trim();
+}
+
+function loadVotesByNotice_() {
+  var sh = ensureVotesSheet_();
   var last = sh.getLastRow();
-  if (last < 2) return [];
-  var rows = sh.getRange(2, 1, last, 3).getValues();
-  var out = [];
-  rows.forEach(function (r) {
-    var title = String(r[1] || '').trim();
-    var body = String(r[2] || '').trim();
-    if (!title && !body) return;
-    var dateStr = '';
-    if (r[0] instanceof Date && !isNaN(r[0].getTime())) {
-      dateStr = Utilities.formatDate(
-        r[0],
-        Session.getScriptTimeZone() || 'Asia/Kolkata',
-        'dd MMM yyyy'
-      );
-    } else {
-      dateStr = String(r[0] || '').trim();
-    }
-    out.push({ date: dateStr, title: title || 'Notice', body: body });
+  var map = {};
+  if (last < 2) return map;
+  var rows = sh.getRange(2, 1, last, 4).getValues();
+  rows.forEach(function (r, idx) {
+    var id = String(r[0] || '').trim();
+    var flat = String(r[1] || '').trim();
+    var choice = String(r[2] || '').trim();
+    if (!id || !flat || !choice) return;
+    if (!map[id]) map[id] = [];
+    map[id].push({ flat: flat, choice: choice, row: idx + 2 });
   });
-  out.reverse(); // newest first if appended chronologically
-  return out;
+  return map;
+}
+
+function buildPollTallies_(optionLabels, votes) {
+  var counts = {};
+  optionLabels.forEach(function (o) {
+    counts[o] = 0;
+  });
+  var voters = [];
+  (votes || []).forEach(function (v) {
+    if (counts[v.choice] == null) counts[v.choice] = 0;
+    counts[v.choice]++;
+    voters.push({ flat: v.flat, choice: v.choice });
+  });
+  voters.sort(function (a, b) {
+    return String(a.flat).localeCompare(String(b.flat));
+  });
+  var options = optionLabels.map(function (label) {
+    return { label: label, count: counts[label] || 0 };
+  });
+  return {
+    options: options,
+    totalVotes: voters.length,
+    voters: voters
+  };
+}
+
+/** WhatsApp draft for notice announce or poll results. */
+function formatNoticeWaText_(notice, mode) {
+  var cfg = getConfig_();
+  var society = cfg.SocietyName || SOCIETY_NAME;
+  var lines = [];
+  var isPoll = notice.kind === 'poll';
+  var useResults = isPoll && mode !== 'announce';
+
+  if (useResults) {
+    lines.push(society + ' – Poll results');
+    lines.push('');
+    lines.push(notice.title || 'Poll');
+    if (notice.body) lines.push(notice.body);
+    lines.push('');
+    (notice.options || []).forEach(function (o) {
+      var label = o.label || o;
+      var count = o.count != null ? o.count : 0;
+      lines.push('• ' + label + ': ' + count);
+    });
+    lines.push('');
+    lines.push('Total votes: ' + (notice.totalVotes || 0));
+    if (notice.voters && notice.voters.length) {
+      lines.push('');
+      notice.voters.forEach(function (v) {
+        lines.push(v.flat + ' → ' + v.choice);
+      });
+    }
+  } else if (isPoll) {
+    lines.push(society + ' – Poll');
+    lines.push('');
+    lines.push(notice.title || 'Poll');
+    if (notice.body) {
+      lines.push(notice.body);
+      lines.push('');
+    }
+    (notice.options || []).forEach(function (o, i) {
+      var label = o.label || o;
+      lines.push(i + 1 + '. ' + label);
+    });
+    lines.push('');
+    lines.push('Vote in the society app (pick your flat).');
+  } else {
+    lines.push(society + ' – Notice');
+    lines.push('');
+    lines.push(notice.title || 'Notice');
+    if (notice.body) {
+      lines.push('');
+      lines.push(notice.body);
+    }
+    if (notice.date) {
+      lines.push('');
+      lines.push(notice.date);
+    }
+  }
+  return lines.join('\n');
+}
+
+function enrichNotice_(raw, votesMap) {
+  var kind = String(raw.kind || 'text').toLowerCase() === 'poll' ? 'poll' : 'text';
+  var optionLabels = kind === 'poll' ? parsePollOptions_(raw.optionsRaw) : [];
+  var votes = (votesMap && votesMap[raw.id]) || [];
+  var tallies =
+    kind === 'poll'
+      ? buildPollTallies_(optionLabels, votes)
+      : { options: [], totalVotes: 0, voters: [] };
+  var notice = {
+    id: raw.id,
+    date: raw.date,
+    title: raw.title || 'Notice',
+    body: raw.body || '',
+    kind: kind,
+    options: tallies.options,
+    totalVotes: tallies.totalVotes,
+    voters: tallies.voters
+  };
+  notice.waText = formatNoticeWaText_(notice, kind === 'poll' ? 'results' : 'announce');
+  notice.waAnnounceText = formatNoticeWaText_(
+    {
+      kind: kind,
+      title: notice.title,
+      body: notice.body,
+      date: notice.date,
+      options: optionLabels.map(function (l) {
+        return { label: l };
+      })
+    },
+    'announce'
+  );
+  return notice;
+}
+
+/** Notice board — Date / Title / Body [/ Kind / Options / NoticeId]. */
+function getNotices() {
+  var sh = ensureNoticesSheet_();
+  var votesMap = loadVotesByNotice_();
+  var last = sh.getLastRow();
+  var out = [];
+  if (last >= 2) {
+    var width = Math.max(6, sh.getLastColumn());
+    var rows = sh.getRange(2, 1, last, width).getValues();
+    rows.forEach(function (r, idx) {
+      var title = String(r[1] || '').trim();
+      var body = String(r[2] || '').trim();
+      if (!title && !body) return;
+      var kind = String(r[3] || 'text').trim().toLowerCase() || 'text';
+      var optionsRaw = String(r[4] || '').trim();
+      var id = String(r[5] || '').trim();
+      if (!id) id = 'legacy-' + (idx + 2);
+      out.push(
+        enrichNotice_(
+          {
+            id: id,
+            date: formatNoticeDateDisplay_(r[0]),
+            title: title,
+            body: body,
+            kind: kind,
+            optionsRaw: optionsRaw
+          },
+          votesMap
+        )
+      );
+    });
+    out.reverse();
+  }
+  var flats = getOwners_().map(function (o) {
+    return { flat: o.flat, name: o.name };
+  });
+  return { notices: out, flats: flats };
+}
+
+/** Admin: create text notice or poll (2–4 options). */
+function saveNotice(payload) {
+  payload = payload || {};
+  var title = String(payload.title || '').trim();
+  if (!title) throw new Error('Title is required.');
+  var body = String(payload.body || '').trim();
+  var optionLabels = parsePollOptions_(payload.options);
+  var kind = optionLabels.length >= 2 ? 'poll' : 'text';
+  if (kind === 'poll' && optionLabels.length > 4) {
+    optionLabels = optionLabels.slice(0, 4);
+  }
+  var tz = Session.getScriptTimeZone() || 'Asia/Kolkata';
+  var today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  var dateDisplay = Utilities.formatDate(new Date(), tz, 'dd MMM yyyy');
+  var noticeId = 'N' + Utilities.formatDate(new Date(), tz, 'yyyyMMddHHmmss');
+  var sh = ensureNoticesSheet_();
+  sh.appendRow([
+    today,
+    title,
+    body,
+    kind,
+    kind === 'poll' ? optionLabels.join('|') : '',
+    noticeId
+  ]);
+
+  var notice = enrichNotice_(
+    {
+      id: noticeId,
+      date: dateDisplay,
+      title: title,
+      body: body,
+      kind: kind,
+      optionsRaw: optionLabels.join('|')
+    },
+    {}
+  );
+  // After create, WhatsApp draft is the announce text
+  notice.waText = notice.waAnnounceText;
+  writeWaDraft_(kind === 'poll' ? 'PollAnnounce' : 'NoticePost', notice.waText);
+  return { ok: true, notice: notice };
+}
+
+/** Member/public: one vote per flat per poll (upsert). */
+function castVote(payload) {
+  payload = payload || {};
+  var noticeId = String(payload.noticeId || payload.id || '').trim();
+  var flat = String(payload.flat || '').trim();
+  var choice = String(payload.choice || '').trim();
+  if (!noticeId) throw new Error('Missing poll id.');
+  if (!flat) throw new Error('Pick your flat.');
+  if (!choice) throw new Error('Pick an option.');
+
+  var owners = getOwners_();
+  var ownerOk = owners.some(function (o) {
+    return o.flat === flat;
+  });
+  if (!ownerOk) throw new Error('Unknown flat: ' + flat);
+
+  var sh = ensureNoticesSheet_();
+  var last = sh.getLastRow();
+  if (last < 2) throw new Error('Poll not found.');
+  var width = Math.max(6, sh.getLastColumn());
+  var rows = sh.getRange(2, 1, last, width).getValues();
+  var found = null;
+  for (var i = 0; i < rows.length; i++) {
+    var id = String(rows[i][5] || '').trim() || 'legacy-' + (i + 2);
+    if (id === noticeId) {
+      found = {
+        id: id,
+        date: formatNoticeDateDisplay_(rows[i][0]),
+        title: String(rows[i][1] || '').trim(),
+        body: String(rows[i][2] || '').trim(),
+        kind: String(rows[i][3] || 'text').trim().toLowerCase() || 'text',
+        optionsRaw: String(rows[i][4] || '').trim()
+      };
+      break;
+    }
+  }
+  if (!found) throw new Error('Poll not found.');
+  if (found.kind !== 'poll') throw new Error('This notice is not a poll.');
+  var optionLabels = parsePollOptions_(found.optionsRaw);
+  if (optionLabels.indexOf(choice) < 0) {
+    throw new Error('Invalid option for this poll.');
+  }
+
+  var votesSh = ensureVotesSheet_();
+  var votesLast = votesSh.getLastRow();
+  var updated = false;
+  if (votesLast >= 2) {
+    var vrows = votesSh.getRange(2, 1, votesLast, 4).getValues();
+    for (var j = 0; j < vrows.length; j++) {
+      if (
+        String(vrows[j][0] || '').trim() === noticeId &&
+        String(vrows[j][1] || '').trim() === flat
+      ) {
+        votesSh.getRange(j + 2, 3, j + 2, 4).setValues([[choice, new Date()]]);
+        updated = true;
+        break;
+      }
+    }
+  }
+  if (!updated) {
+    votesSh.appendRow([noticeId, flat, choice, new Date()]);
+  }
+
+  var votesMap = loadVotesByNotice_();
+  var notice = enrichNotice_(found, votesMap);
+  return { ok: true, notice: notice };
 }
 
 /** View-only ledger rows for the mobile Ledger tab. */

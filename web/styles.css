@@ -186,6 +186,74 @@ body {
   white-space: pre-wrap;
 }
 
+.notice-item .poll-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--teal, #0b6e4f);
+  margin-bottom: 0.15rem;
+}
+
+.notice-item .poll-options {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+.notice-item .poll-options li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.35rem 0;
+  font-size: 0.9rem;
+  border-bottom: 1px dashed var(--line);
+}
+
+.notice-item .poll-options li:last-child {
+  border-bottom: 0;
+}
+
+.notice-item .poll-count {
+  font-weight: 700;
+  color: var(--ink, #1a1a1a);
+}
+
+.notice-item .poll-voters {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.notice-item .poll-vote {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+}
+
+.notice-item .poll-vote label {
+  margin-top: 0.35rem;
+}
+
+.notice-item .poll-choice-row {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.5rem 0;
+}
+
+.notice-item .poll-choice-row label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 500;
+  margin: 0;
+}
+
+.notice-item .notice-share {
+  margin-top: 0.65rem;
+}
+
 .ledger-card {
   padding: 0;
   overflow: hidden;

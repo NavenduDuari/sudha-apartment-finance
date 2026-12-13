@@ -66,13 +66,14 @@ Then add Config row `AdminEmails` = `you@gmail.com` (treasurer emails).
 If `AllowedEmails` is set, it only applies when signing in with Google.  
 If `AdminEmails` is blank, nobody gets Admin (Member-only).
 
-### Notices sheet
+### Notices & polls
 
-Create a sheet named **`Notices`** (or open Member home once — API auto-creates it) with columns:
+Sheets **`Notices`** and **`Votes`** are auto-created by the API.
 
-`Date` | `Title` | `Body`
-
-Add rows in the Sheet; members see them on the notice board (newest last-row first).
+- **Admin → Post a notice**: plain announcement, or fill ≥2 options to make a **poll**.
+- After post: **Send on WhatsApp** (Admin only) with announce text.
+- Admin board: **Share on WhatsApp** (notice text or live poll results).
+- **Member** board: view + vote by picking **flat** + option (one vote per flat; changing choice updates). No WhatsApp on Member.
 
 ## 5. Configure the web UI
 
@@ -99,8 +100,8 @@ GitHub Pages secrets (this repo):
 1. Open the Pages URL — **Member** overview loads with no login  
 2. Bottom nav: **Home** / **Ledger** / **Settings**  
 3. Treasurers: **Settings → Sign in with Google**, then switch to **Admin** (email must be in `AdminEmails`)  
-4. Admin: record payment / expense / WhatsApp summary (**Send on WhatsApp**)  
-5. Member: account overview, notice board, defaulters  
+4. Admin: record payment / expense / notice or poll / WhatsApp summary (**Send on WhatsApp**)  
+5. Member: account overview, notice board (vote on polls by flat), defaulters  
 6. Photos upload to Drive **Bills**; Google email saved in Ledger **EnteredBy**
 
 ### Month filters (generated list)
