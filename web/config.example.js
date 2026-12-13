@@ -8,4 +8,7 @@ window.SUDHA_CONFIG = {
   token: "PASTE_API_TOKEN_HERE",
   // Google Cloud Console → APIs & Services → Credentials → OAuth 2.0 Web client
   googleClientId: "PASTE_GOOGLE_OAUTH_WEB_CLIENT_ID.apps.googleusercontent.com",
+  // Optional: open WhatsApp to a specific number (country code, digits only).
+  // Leave blank to pick any chat/group after Send on WhatsApp.
+  // whatsappPhone: "9198XXXXXXXX",
 };

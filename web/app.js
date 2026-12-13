@@ -546,12 +546,14 @@
   function loadSummary() {
     $("summary-loading").style.display = "block";
     $("summary-text").style.display = "none";
+    $("summary-wa").style.display = "none";
     $("summary-copy").style.display = "none";
     showErr("summary-err");
     api("summary")
       .then(function (d) {
         $("summary-loading").style.display = "none";
         $("summary-text").style.display = "block";
+        $("summary-wa").style.display = "block";
         $("summary-copy").style.display = "block";
         $("summary-text").value = d.text || "";
       })
@@ -573,18 +575,35 @@
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(el.value).then(
         function () {
-          toast("Copied — paste in WhatsApp");
+          toast("Copied");
         },
         function () {
-          if (ok) toast("Copied — paste in WhatsApp");
+          if (ok) toast("Copied");
           else toast("Select text and copy manually");
         }
       );
     } else if (ok) {
-      toast("Copied — paste in WhatsApp");
+      toast("Copied");
     } else {
       toast("Select text and copy manually");
     }
+  }
+
+  /** Open WhatsApp with prefilled text (pick chat / group, then Send). */
+  function openWhatsApp(id) {
+    var el = $(id);
+    var text = (el && el.value ? el.value : "").trim();
+    if (!text) {
+      toast("Nothing to send");
+      return;
+    }
+    // Optional: config.whatsappPhone = "9198xxxxxxxx" (country code, no +)
+    var phone = String(cfg.whatsappPhone || "").replace(/\D/g, "");
+    var url =
+      (phone
+        ? "https://wa.me/" + phone + "?text="
+        : "https://wa.me/?text=") + encodeURIComponent(text);
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 
   function renderGoogleButton() {
@@ -643,6 +662,12 @@
   document.querySelectorAll("[data-copy]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       copyId(btn.getAttribute("data-copy"));
+    });
+  });
+
+  document.querySelectorAll("[data-wa]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      openWhatsApp(btn.getAttribute("data-wa"));
     });
   });
 

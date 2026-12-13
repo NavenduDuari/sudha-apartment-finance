@@ -186,10 +186,13 @@
         </div>
         <div class="card ok-box" id="payment-ok">
           <p class="section-title" style="color: var(--ok)">Saved ✓</p>
-          <p class="muted">Copy and paste into the WhatsApp group.</p>
+          <p class="muted">Opens WhatsApp with this message — pick the group, then Send.</p>
           <textarea id="pay-receipt" readonly></textarea>
-          <button class="btn btn-primary" type="button" data-copy="pay-receipt" style="margin-top: 0.75rem; text-align: center">
-            Copy for WhatsApp
+          <button class="btn btn-primary" type="button" data-wa="pay-receipt" style="margin-top: 0.75rem; text-align: center">
+            Send on WhatsApp
+          </button>
+          <button class="btn btn-ghost" type="button" data-copy="pay-receipt" style="margin-top: 0.5rem; text-align: center">
+            Copy text
           </button>
           <button class="btn btn-ghost" type="button" data-go="home" style="margin-top: 0.5rem">Done</button>
         </div>
@@ -240,10 +243,13 @@
         </div>
         <div class="card ok-box" id="expense-ok">
           <p class="section-title" style="color: var(--ok)">Saved ✓</p>
-          <p class="muted">Optional: copy into the WhatsApp group.</p>
+          <p class="muted">Opens WhatsApp with this message — pick the group, then Send.</p>
           <textarea id="exp-msg" readonly></textarea>
-          <button class="btn btn-primary" type="button" data-copy="exp-msg" style="margin-top: 0.75rem; text-align: center">
-            Copy for WhatsApp
+          <button class="btn btn-primary" type="button" data-wa="exp-msg" style="margin-top: 0.75rem; text-align: center">
+            Send on WhatsApp
+          </button>
+          <button class="btn btn-ghost" type="button" data-copy="exp-msg" style="margin-top: 0.5rem; text-align: center">
+            Copy text
           </button>
           <button class="btn btn-ghost" type="button" data-go="home" style="margin-top: 0.5rem">Done</button>
         </div>
@@ -262,11 +268,20 @@
           <button
             class="btn btn-primary"
             type="button"
-            data-copy="summary-text"
-            id="summary-copy"
+            data-wa="summary-text"
+            id="summary-wa"
             style="margin-top: 0.75rem; text-align: center; display: none"
           >
-            Copy for WhatsApp
+            Send on WhatsApp
+          </button>
+          <button
+            class="btn btn-ghost"
+            type="button"
+            data-copy="summary-text"
+            id="summary-copy"
+            style="margin-top: 0.5rem; text-align: center; display: none"
+          >
+            Copy text
           </button>
         </div>
       </section>
