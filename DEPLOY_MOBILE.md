@@ -49,7 +49,8 @@ If you change `Api.gs` / `Code.gs` later: **Deploy → Manage deployments → Ed
 | Key | Value |
 |-----|--------|
 | `GoogleClientId` | the Client ID from above |
-| `AllowedEmails` | optional — comma-separated, e.g. `you@gmail.com,other@gmail.com` |
+| `AllowedEmails` | optional — who may sign in (comma-separated) |
+| `AdminEmails` | who can use **Admin** view / record payment & expense |
 
 Or in Apps Script run:
 
@@ -57,7 +58,18 @@ Or in Apps Script run:
 setupGoogleAuth('YOUR_CLIENT_ID.apps.googleusercontent.com', 'you@gmail.com')
 ```
 
-If `AllowedEmails` is blank, any verified Google account can use the app (still needs the ApiToken).
+Then add Config row `AdminEmails` = `you@gmail.com` (treasurer emails).
+
+If `AllowedEmails` is blank, any verified Google account can sign in (still needs the ApiToken).  
+If `AdminEmails` is blank, nobody gets Admin (Member-only).
+
+### Notices sheet
+
+Create a sheet named **`Notices`** (or open Member home once — API auto-creates it) with columns:
+
+`Date` | `Title` | `Body`
+
+Add rows in the Sheet; members see them on the notice board (newest last-row first).
 
 ## 5. Configure the web UI
 
@@ -82,9 +94,11 @@ GitHub Pages secrets (this repo):
 ## 6. Everyday (mobile)
 
 1. Open the Pages URL → **Sign in with Google**
-2. **Record a payment** (optional UPI screenshot) / **Record an expense** (bill photo) / **Monthly summary**
-3. Photos upload to Drive **Bills**; Google email is saved in Ledger **EnteredBy**
-4. **Copy for WhatsApp** → paste in the group
+2. Bottom nav: **Home** / **Ledger** (view-only)
+3. Top-right: **Member | Admin** switch (Admin only if your email is in `AdminEmails`)
+4. Admin: record payment / expense / WhatsApp summary  
+5. Member: account overview, notice board, defaulters  
+6. Photos upload to Drive **Bills**; Google email saved in Ledger **EnteredBy**
 
 After changing `Code.gs` / `Api.gs`, always **Deploy → Manage deployments → New version**.
 

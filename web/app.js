@@ -8,7 +8,9 @@
   var expImage = null;
   var googleIdToken = sessionStorage.getItem("sudha_google_id_token") || "";
   var signedInUser = null;
-  var gisReady = false;
+  var isAdmin = false;
+  var currentView = sessionStorage.getItem("sudha_view") || "member";
+  var currentTab = "home";
 
   function $(id) {
     return document.getElementById(id);
@@ -56,15 +58,44 @@
     return Date.now() >= p.exp * 1000 - 60 * 1000;
   }
 
+  function escapeHtml(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function applyUserFromApi(user) {
+    if (!user) return;
+    isAdmin = !!user.isAdmin;
+    signedInUser = user;
+    $("user-label").textContent = user.email || user.name || "Signed in";
+    $("view-switch").hidden = !isAdmin;
+    if (!isAdmin) {
+      currentView = "member";
+      sessionStorage.setItem("sudha_view", "member");
+    } else if (sessionStorage.getItem("sudha_view") === "admin") {
+      currentView = "admin";
+    }
+    updateViewSwitcherUi();
+  }
+
   function setSignedInUi(payload) {
     signedInUser = payload || null;
     if (!payload) {
+      isAdmin = false;
+      $("app-topbar").hidden = true;
       $("user-chip").hidden = true;
+      $("view-switch").hidden = true;
+      $("bottom-nav").hidden = true;
       $("user-label").textContent = "";
       $("auth-gate").hidden = false;
       return;
     }
+    $("app-topbar").hidden = false;
     $("user-chip").hidden = false;
+    $("bottom-nav").hidden = false;
     $("user-label").textContent = payload.email || payload.name || "Signed in";
     $("auth-gate").hidden = true;
   }
@@ -74,6 +105,68 @@
     sessionStorage.removeItem("sudha_google_id_token");
     setSignedInUi(null);
     bootstrap = null;
+    isAdmin = false;
+  }
+
+  function updateViewSwitcherUi() {
+    $("view-member").classList.toggle("active", currentView === "member");
+    $("view-admin").classList.toggle("active", currentView === "admin");
+  }
+
+  function updateBottomNav(tab) {
+    currentTab = tab;
+    $("nav-home").classList.toggle("active", tab === "home");
+    $("nav-ledger").classList.toggle("active", tab === "ledger");
+  }
+
+  function homeScreenId() {
+    return currentView === "admin" ? "home-admin" : "home-member";
+  }
+
+  function setView(view) {
+    if (view === "admin" && !isAdmin) {
+      view = "member";
+    }
+    currentView = view;
+    sessionStorage.setItem("sudha_view", view);
+    updateViewSwitcherUi();
+    showScreen("home");
+  }
+
+  function showScreen(name) {
+    if (!googleIdToken || tokenExpired(googleIdToken)) {
+      clearGoogleSession();
+      $("auth-status").textContent = "Sign in to continue";
+      return;
+    }
+
+    if (name === "home") name = homeScreenId();
+    if ((name === "payment" || name === "expense" || name === "summary") && !isAdmin) {
+      name = "home-member";
+      currentView = "member";
+      updateViewSwitcherUi();
+    }
+
+    var sub = name === "payment" || name === "expense" || name === "summary";
+    $("bottom-nav").hidden = sub;
+    $("app-topbar").hidden = false;
+
+    document.querySelectorAll(".screen").forEach(function (s) {
+      s.classList.toggle("active", s.id === "screen-" + name);
+    });
+
+    if (name === "home-admin" || name === "home-member") {
+      updateBottomNav("home");
+      if (name === "home-admin") loadAdminHome();
+      else loadMemberHome();
+    } else if (name === "ledger") {
+      updateBottomNav("ledger");
+      loadLedger();
+    } else if (name === "payment") resetPayment();
+    else if (name === "expense") resetExpense();
+    else if (name === "summary") loadSummary();
+
+    window.scrollTo(0, 0);
   }
 
   function acceptGoogleCredential(credential) {
@@ -86,23 +179,13 @@
     });
     showErr("auth-err");
     $("auth-status").textContent = "Signed in";
-    loadDashboard();
-  }
-
-  function showScreen(name) {
-    if (!googleIdToken || tokenExpired(googleIdToken)) {
-      clearGoogleSession();
-      $("auth-status").textContent = "Sign in to continue";
-      return;
-    }
-    document.querySelectorAll(".screen").forEach(function (s) {
-      s.classList.toggle("active", s.id === "screen-" + name);
-    });
-    if (name === "payment") resetPayment();
-    if (name === "expense") resetExpense();
-    if (name === "summary") loadSummary();
-    if (name === "home") loadDashboard();
-    window.scrollTo(0, 0);
+    api("me")
+      .then(function () {
+        showScreen("home");
+      })
+      .catch(function (err) {
+        showErr("auth-err", err.message || String(err));
+      });
   }
 
   /**
@@ -144,6 +227,7 @@
           }
           throw new Error(err);
         }
+        if (json.user) applyUserFromApi(json.user);
         return json.data;
       });
   }
@@ -251,6 +335,34 @@
     });
   }
 
+  function renderOweList(el, whoOwes) {
+    if (!whoOwes || !whoOwes.length) {
+      el.innerHTML = '<p class="muted">None — all clear ✓</p>';
+      return;
+    }
+    el.innerHTML = whoOwes
+      .slice(0, 20)
+      .map(function (w) {
+        return (
+          '<div class="owe-row"><span><strong>' +
+          escapeHtml(w.flat) +
+          "</strong> · " +
+          escapeHtml(w.name || "") +
+          '</span><span class="amt">' +
+          inr(w.outstanding) +
+          "</span></div>"
+        );
+      })
+      .join("");
+  }
+
+  function fillKpis(prefix, d) {
+    $(prefix + "bank").textContent = inr(d.bankBalance);
+    $(prefix + "in").textContent = inr(d.monthCollections);
+    $(prefix + "out").textContent = inr(d.monthExpenses);
+    $(prefix + "owed").textContent = inr(d.totalOutstanding);
+  }
+
   function ensureBootstrap() {
     if (bootstrap) return Promise.resolve(bootstrap);
     return api("bootstrap").then(function (data) {
@@ -287,50 +399,115 @@
     });
   }
 
-  function loadDashboard() {
+  function loadAdminHome() {
     if (!apiUrl || !token) {
       $("setup").classList.add("show");
       $("home-status").textContent = "Not configured";
-      return;
-    }
-    if (!googleIdToken || tokenExpired(googleIdToken)) {
-      clearGoogleSession();
       return;
     }
     $("setup").classList.remove("show");
     $("home-status").textContent = "Refreshing…";
     api("dashboard")
       .then(function (d) {
-        $("kpi-bank").textContent = inr(d.bankBalance);
-        $("kpi-in").textContent = inr(d.monthCollections);
-        $("kpi-out").textContent = inr(d.monthExpenses);
-        $("kpi-owed").textContent = inr(d.totalOutstanding);
-        var list = $("owe-list");
-        if (!d.whoOwes || !d.whoOwes.length) {
-          list.innerHTML = '<p class="muted">None — all clear ✓</p>';
-        } else {
-          list.innerHTML = d.whoOwes
-            .slice(0, 12)
-            .map(function (w) {
-              return (
-                '<div class="owe-row"><span><strong>' +
-                w.flat +
-                "</strong> · " +
-                (w.name || "") +
-                '</span><span class="amt">' +
-                inr(w.outstanding) +
-                "</span></div>"
-              );
-            })
-            .join("");
-        }
-        $("home-status").textContent = d.summaryMonthLabel
-          ? "Month: " + d.summaryMonthLabel
-          : "";
+        fillKpis("kpi-", d);
+        renderOweList($("owe-list"), d.whoOwes);
+        $("home-status").textContent = d.summaryMonthLabel ? "Month: " + d.summaryMonthLabel : "";
       })
       .catch(function (err) {
         $("home-status").textContent = err.message || String(err);
         $("owe-list").innerHTML = '<p class="muted">Could not load dues.</p>';
+      });
+  }
+
+  function loadMemberHome() {
+    if (!apiUrl || !token) {
+      $("setup").classList.add("show");
+      return;
+    }
+    $("setup").classList.remove("show");
+    $("mem-home-status").textContent = "Refreshing…";
+    $("notice-list").innerHTML = '<p class="muted">Loading…</p>';
+    Promise.all([api("dashboard"), api("notices")])
+      .then(function (pair) {
+        var d = pair[0];
+        var notices = (pair[1] && pair[1].notices) || [];
+        fillKpis("mem-kpi-", d);
+        renderOweList($("mem-owe-list"), d.whoOwes);
+        $("mem-home-status").textContent = d.summaryMonthLabel ? "Month: " + d.summaryMonthLabel : "";
+        if (!notices.length) {
+          $("notice-list").innerHTML = '<p class="muted">No notices yet.</p>';
+        } else {
+          $("notice-list").innerHTML = notices
+            .map(function (n) {
+              return (
+                '<article class="notice-item">' +
+                (n.date ? '<div class="notice-date">' + escapeHtml(n.date) + "</div>" : "") +
+                '<div class="notice-title">' +
+                escapeHtml(n.title) +
+                "</div>" +
+                (n.body ? '<p class="notice-body">' + escapeHtml(n.body) + "</p>" : "") +
+                "</article>"
+              );
+            })
+            .join("");
+        }
+      })
+      .catch(function (err) {
+        $("mem-home-status").textContent = err.message || String(err);
+        $("notice-list").innerHTML = '<p class="muted">Could not load notices.</p>';
+        $("mem-owe-list").innerHTML = '<p class="muted">Could not load dues.</p>';
+      });
+  }
+
+  function loadLedger() {
+    $("ledger-status").textContent = "Refreshing…";
+    api("ledger", { limit: 50 })
+      .then(function (data) {
+        var rows = (data && data.rows) || [];
+        $("ledger-status").textContent = rows.length ? rows.length + " recent rows" : "No rows yet";
+        var body = $("ledger-body");
+        if (!rows.length) {
+          body.innerHTML = '<tr><td colspan="5" class="muted">No ledger entries yet.</td></tr>';
+          return;
+        }
+        body.innerHTML = rows
+          .map(function (r) {
+            var detail =
+              r.type === "CREDIT"
+                ? escapeHtml(r.flat || "") + (r.forMonthLabel ? " · " + escapeHtml(r.forMonthLabel) : "")
+                : escapeHtml(r.category || "Expense") +
+                  (r.forMonthLabel ? " · " + escapeHtml(r.forMonthLabel) : "");
+            var typeClass = r.type === "DEBIT" ? "type-debit" : "type-credit";
+            var link = r.billLink
+              ? '<a href="' + escapeHtml(r.billLink) + '" target="_blank" rel="noopener">📎</a>'
+              : "";
+            return (
+              "<tr>" +
+              "<td>" +
+              escapeHtml(r.date) +
+              "</td>" +
+              '<td class="' +
+              typeClass +
+              '">' +
+              escapeHtml(r.type === "DEBIT" ? "OUT" : "IN") +
+              "</td>" +
+              "<td>" +
+              detail +
+              "</td>" +
+              '<td class="amt">' +
+              inr(r.amount) +
+              "</td>" +
+              "<td>" +
+              link +
+              "</td>" +
+              "</tr>"
+            );
+          })
+          .join("");
+      })
+      .catch(function (err) {
+        $("ledger-status").textContent = err.message || String(err);
+        $("ledger-body").innerHTML = '<tr><td colspan="5" class="muted">Could not load ledger.</td></tr>';
       });
   }
 
@@ -436,7 +613,6 @@
       shape: "pill",
       width: 280,
     });
-    gisReady = true;
     $("auth-status").textContent = "Use your Google account";
   }
 
@@ -468,7 +644,22 @@
     });
   });
 
-  $("btn-refresh").addEventListener("click", loadDashboard);
+  document.querySelectorAll("[data-view]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      setView(btn.getAttribute("data-view"));
+    });
+  });
+
+  document.querySelectorAll("[data-nav]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      showScreen(btn.getAttribute("data-nav"));
+    });
+  });
+
+  $("btn-refresh-admin").addEventListener("click", loadAdminHome);
+  $("btn-refresh-member").addEventListener("click", loadMemberHome);
+  $("btn-refresh-ledger").addEventListener("click", loadLedger);
+
   $("btn-signout").addEventListener("click", function () {
     clearGoogleSession();
     if (window.google && google.accounts && google.accounts.id) {
@@ -576,7 +767,13 @@
       email: existing.email || "",
       name: existing.name || existing.given_name || "",
     });
-    loadDashboard();
+    api("me")
+      .then(function () {
+        showScreen("home");
+      })
+      .catch(function (err) {
+        showErr("auth-err", err.message || String(err));
+      });
   } else if (googleIdToken && tokenExpired(googleIdToken)) {
     clearGoogleSession();
   }

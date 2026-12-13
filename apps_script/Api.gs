@@ -9,23 +9,53 @@
  *   1) Config ApiToken must match web/config.js token
  *   2) Google ID token (Sign in with Google) — email recorded as EnteredBy
  *   3) Optional Config AllowedEmails allowlist (comma-separated)
+ *   4) Config AdminEmails — who can use Admin view / write actions
  *
  * Also set Config GoogleClientId to your OAuth Web client ID.
  */
+
+function enrichUser_(user) {
+  user = user || {};
+  user.isAdmin = isAdminEmail_(user.email);
+  return user;
+}
+
+function assertAdmin_(user) {
+  if (!user || !user.isAdmin) {
+    throw new Error('Admin access required. Add your email to Config AdminEmails.');
+  }
+}
+
+function handleApiAction_(action, body, user) {
+  body = body || {};
+  if (action === 'dashboard') return getDashboardData();
+  if (action === 'bootstrap') return getFormBootstrap();
+  if (action === 'summary') {
+    assertAdmin_(user);
+    return { text: getMonthlySummaryText() };
+  }
+  if (action === 'me') return user;
+  if (action === 'notices') return { notices: getNotices() };
+  if (action === 'ledger') return { rows: getLedgerTable(body.limit || 50) };
+  if (action === 'payment') {
+    assertAdmin_(user);
+    return savePayment(body);
+  }
+  if (action === 'expense') {
+    assertAdmin_(user);
+    return saveExpense(body);
+  }
+  throw new Error('Unknown action: ' + action);
+}
 
 function doGet(e) {
   try {
     e = e || {};
     var p = e.parameter || {};
     assertToken_(p.token);
-    var user = assertGoogleUser_(p.googleIdToken);
+    var user = enrichUser_(assertGoogleUser_(p.googleIdToken));
     var action = String(p.action || 'dashboard').toLowerCase();
-    var result;
-    if (action === 'dashboard') result = getDashboardData();
-    else if (action === 'bootstrap') result = getFormBootstrap();
-    else if (action === 'summary') result = { text: getMonthlySummaryText() };
-    else if (action === 'me') result = user;
-    else throw new Error('Unknown action: ' + action);
+    var result = handleApiAction_(action, p, user);
     return jsonOut_({ ok: true, data: result, user: user });
   } catch (err) {
     return jsonOut_({ ok: false, error: String(err.message || err) });
@@ -41,19 +71,12 @@ function doPost(e) {
       body = e.parameter;
     }
     assertToken_(body.token);
-    var user = assertGoogleUser_(body.googleIdToken);
+    var user = enrichUser_(assertGoogleUser_(body.googleIdToken));
     body.enteredBy = user.email;
     body.enteredByName = user.name;
 
     var action = String(body.action || '').toLowerCase();
-    var result;
-    if (action === 'payment') result = savePayment(body);
-    else if (action === 'expense') result = saveExpense(body);
-    else if (action === 'summary') result = { text: getMonthlySummaryText() };
-    else if (action === 'dashboard') result = getDashboardData();
-    else if (action === 'bootstrap') result = getFormBootstrap();
-    else if (action === 'me') result = user;
-    else throw new Error('Unknown action: ' + action);
+    var result = handleApiAction_(action, body, user);
     return jsonOut_({ ok: true, data: result, user: user });
   } catch (err) {
     return jsonOut_({ ok: false, error: String(err.message || err) });
@@ -119,16 +142,7 @@ function assertGoogleUser_(idToken) {
 
   var allowedRaw = String(cfg.AllowedEmails || '').trim();
   if (allowedRaw) {
-    var allowed = allowedRaw
-      .split(/[,;]+/)
-      .map(function (s) {
-        return String(s || '')
-          .trim()
-          .toLowerCase();
-      })
-      .filter(function (s) {
-        return !!s;
-      });
+    var allowed = parseEmailList_(allowedRaw);
     if (allowed.indexOf(email) < 0) {
       throw new Error('This Google account is not allowed: ' + email);
     }

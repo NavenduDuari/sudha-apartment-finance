@@ -11,6 +11,28 @@ var MONTHS_SHEET = 'Months';
 var WHO_SHEET = 'WhoOwes';
 var HOME_SHEET = 'Home';
 var WA_SHEET = 'WA_Drafts';
+var NOTICES_SHEET = 'Notices';
+
+function parseEmailList_(raw) {
+  return String(raw || '')
+    .split(/[,;]+/)
+    .map(function (s) {
+      return String(s || '')
+        .trim()
+        .toLowerCase();
+    })
+    .filter(function (s) {
+      return !!s;
+    });
+}
+
+/** True if email is listed in Config AdminEmails. */
+function isAdminEmail_(email) {
+  var cfg = getConfig_();
+  var admins = parseEmailList_(cfg.AdminEmails);
+  if (!admins.length) return false;
+  return admins.indexOf(String(email || '').trim().toLowerCase()) >= 0;
+}
 
 function getSheet_(name) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -405,6 +427,88 @@ function writeWaDraft_(key, value) {
     }
   }
   sh.appendRow([key, value]);
+}
+
+/** Notice board — Date / Title / Body sheet (auto-create header if missing). */
+function getNotices() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(NOTICES_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(NOTICES_SHEET);
+    sh.appendRow(['Date', 'Title', 'Body']);
+    sh.setFrozenRows(1);
+    return [];
+  }
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var rows = sh.getRange(2, 1, last, 3).getValues();
+  var out = [];
+  rows.forEach(function (r) {
+    var title = String(r[1] || '').trim();
+    var body = String(r[2] || '').trim();
+    if (!title && !body) return;
+    var dateStr = '';
+    if (r[0] instanceof Date && !isNaN(r[0].getTime())) {
+      dateStr = Utilities.formatDate(
+        r[0],
+        Session.getScriptTimeZone() || 'Asia/Kolkata',
+        'dd MMM yyyy'
+      );
+    } else {
+      dateStr = String(r[0] || '').trim();
+    }
+    out.push({ date: dateStr, title: title || 'Notice', body: body });
+  });
+  out.reverse(); // newest first if appended chronologically
+  return out;
+}
+
+/** View-only ledger rows for the mobile Ledger tab. */
+function getLedgerTable(limit) {
+  limit = Number(limit) || 50;
+  if (limit < 1) limit = 50;
+  if (limit > 200) limit = 200;
+  var rows = getLedgerRows_().map(function (r, idx) {
+    var d = r.Date;
+    var dateStr = '';
+    var sortKey = idx;
+    if (d instanceof Date && !isNaN(d.getTime())) {
+      dateStr = Utilities.formatDate(d, Session.getScriptTimeZone() || 'Asia/Kolkata', 'dd MMM yyyy');
+      sortKey = d.getTime();
+    } else {
+      dateStr = String(d || '').trim();
+    }
+    var type = String(r.Type || '').toUpperCase();
+    return {
+      date: dateStr,
+      sortKey: sortKey,
+      type: type,
+      flat: String(r.Flat || '').trim(),
+      category: String(r.Category || '').trim(),
+      amount: Number(r.Amount) || 0,
+      forMonth: normalizeForMonth_(r.ForMonth || ''),
+      billLink: String(r.BillLink || '').trim(),
+      note: String(r.Note || '').trim(),
+      enteredBy: String(r.EnteredBy || '').trim()
+    };
+  });
+  rows.sort(function (a, b) {
+    return (b.sortKey || 0) - (a.sortKey || 0);
+  });
+  return rows.slice(0, limit).map(function (r) {
+    return {
+      date: r.date,
+      type: r.type,
+      flat: r.flat,
+      category: r.category,
+      amount: r.amount,
+      forMonth: r.forMonth,
+      forMonthLabel: r.forMonth ? monthLabel_(r.forMonth) : '',
+      billLink: r.billLink,
+      note: r.note,
+      enteredBy: r.enteredBy
+    };
+  });
 }
 
 /** Dashboard numbers for Home / mobile API */

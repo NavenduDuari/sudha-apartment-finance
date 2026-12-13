@@ -22,8 +22,10 @@
 
 ## Everyday
 
-Open the GitHub Pages URL → **Sign in with Google** → Record payment / expense / summary → Copy → WhatsApp.
+Open https://navenduduari.github.io/sudha-apartment-finance/ → **Sign in with Google**.
 
-Live site: https://navenduduari.github.io/sudha-apartment-finance/
+- **Member** home: balance overview, notices, defaulters  
+- **Admin** home (Config `AdminEmails`): record payment / expense / summary  
+- Bottom nav: Home · Ledger (view-only)
 
 Each save stores your Google email in Ledger **EnteredBy**.

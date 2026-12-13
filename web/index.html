@@ -24,26 +24,29 @@
       <div id="auth-gate" class="auth-gate">
         <div class="auth-card">
           <h1>Sudha Apartment</h1>
-          <p>Sign in with Google to record payments and expenses.</p>
+          <p>Sign in with Google to view Sudha finance.</p>
           <div id="google-btn" class="google-btn"></div>
           <p class="muted" id="auth-status">Loading Google sign-in…</p>
           <p class="err" id="auth-err"></p>
         </div>
       </div>
 
-      <!-- HOME -->
-      <section id="screen-home" class="screen active">
+      <header class="app-topbar" id="app-topbar" hidden>
+        <div class="view-switch" id="view-switch" hidden>
+          <button type="button" class="view-btn" data-view="member" id="view-member">Member</button>
+          <button type="button" class="view-btn" data-view="admin" id="view-admin">Admin</button>
+        </div>
+        <div class="user-chip" id="user-chip" hidden>
+          <span id="user-label"></span>
+          <button type="button" id="btn-signout" class="signout">Sign out</button>
+        </div>
+      </header>
+
+      <!-- ADMIN HOME -->
+      <section id="screen-home-admin" class="screen">
         <header class="hero">
-          <div class="hero-top">
-            <div>
-              <h1>Sudha Apartment</h1>
-              <p>Maintenance finance</p>
-            </div>
-            <div class="user-chip" id="user-chip" hidden>
-              <span id="user-label"></span>
-              <button type="button" id="btn-signout" class="signout">Sign out</button>
-            </div>
-          </div>
+          <h1>Sudha Apartment</h1>
+          <p>Admin · Maintenance finance</p>
         </header>
 
         <div class="kpis">
@@ -85,8 +88,78 @@
           <p class="muted">Loading…</p>
         </div>
 
-        <button class="btn btn-ghost" type="button" id="btn-refresh">Refresh</button>
+        <button class="btn btn-ghost" type="button" id="btn-refresh-admin">Refresh</button>
         <p class="status" id="home-status"></p>
+      </section>
+
+      <!-- MEMBER HOME -->
+      <section id="screen-home-member" class="screen">
+        <header class="hero">
+          <h1>Sudha Apartment</h1>
+          <p>Society account overview</p>
+        </header>
+
+        <div class="kpis">
+          <div class="kpi">
+            <div class="label">Bank balance</div>
+            <div class="value" id="mem-kpi-bank">—</div>
+          </div>
+          <div class="kpi">
+            <div class="label">This month in</div>
+            <div class="value" id="mem-kpi-in">—</div>
+          </div>
+          <div class="kpi">
+            <div class="label">This month out</div>
+            <div class="value warn" id="mem-kpi-out">—</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Still owed</div>
+            <div class="value warn" id="mem-kpi-owed">—</div>
+          </div>
+        </div>
+        <p class="status" id="mem-home-status"></p>
+
+        <p class="section-title">Notice board</p>
+        <div class="card" id="notice-list">
+          <p class="muted">Loading…</p>
+        </div>
+
+        <p class="section-title">Defaulters</p>
+        <div class="card" id="mem-owe-list">
+          <p class="muted">Loading…</p>
+        </div>
+
+        <button class="btn btn-ghost" type="button" id="btn-refresh-member">Refresh</button>
+      </section>
+
+      <!-- LEDGER -->
+      <section id="screen-ledger" class="screen">
+        <header class="hero hero-compact">
+          <h1>Ledger</h1>
+          <p>Recent transactions · view only</p>
+        </header>
+        <p class="status" id="ledger-status"></p>
+        <div class="card ledger-card">
+          <div class="ledger-scroll">
+            <table class="ledger-table" id="ledger-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th>Detail</th>
+                  <th>Amount</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="ledger-body">
+                <tr>
+                  <td colspan="5" class="muted">Loading…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <button class="btn btn-ghost" type="button" id="btn-refresh-ledger">Refresh</button>
       </section>
 
       <!-- PAYMENT -->
@@ -209,6 +282,17 @@
         </div>
       </section>
     </div>
+
+    <nav class="bottom-nav" id="bottom-nav" hidden>
+      <button type="button" class="nav-item active" data-nav="home" id="nav-home">
+        <span class="nav-icon">⌂</span>
+        <span>Home</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="ledger" id="nav-ledger">
+        <span class="nav-icon">☰</span>
+        <span>Ledger</span>
+      </button>
+    </nav>
 
     <div class="toast" id="toast">Copied</div>
 
