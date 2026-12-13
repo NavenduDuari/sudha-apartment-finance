@@ -51,6 +51,7 @@ If you change `Api.gs` / `Code.gs` later: **Deploy → Manage deployments → Ed
 | `GoogleClientId` | the Client ID from above |
 | `AllowedEmails` | optional — who may Google sign-in (admins); ignored for Member reads |
 | `AdminEmails` | who can use **Admin** view / record payment & expense |
+| `BillingStartMonth` | `yyyy-MM` first billing month (e.g. `2026-01`). App generates months through **today** — no **Months** sheet required. You may hide/delete the Months tab. |
 
 Or in Apps Script run:
 
@@ -101,6 +102,14 @@ GitHub Pages secrets (this repo):
 4. Admin: record payment / expense / WhatsApp summary (**Send on WhatsApp**)  
 5. Member: account overview, notice board, defaulters  
 6. Photos upload to Drive **Bills**; Google email saved in Ledger **EnteredBy**
+
+### Month filters (generated list)
+
+- Billing months = Config **`BillingStartMonth`** → calendar month (Asia/Kolkata). No Months sheet.
+- **Home** (Admin + Member): **In / out for month** select filters only collections/expenses for that month. Bank balance and defaulters stay all-time / full arrears.
+- Default home/summary month = **calendar today** (`yyyy-MM`). Choice is kept in `sessionStorage` for the session.
+- **WhatsApp summary**: Admin picks **Summary month**; text/arrears use months through that selection.
+- Payment **For month** dropdown uses the same generated list (past months allowed); pay **date** stays today (read-only).
 
 After changing `Code.gs` / `Api.gs`, always **Deploy → Manage deployments → New version**.
 

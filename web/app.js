@@ -11,6 +11,8 @@
   var isAdmin = false;
   var currentView = sessionStorage.getItem("sudha_view") || "member";
   var currentTab = "home";
+  var homeMonth = sessionStorage.getItem("sudha_home_month") || "";
+  var monthsCache = [];
 
   function $(id) {
     return document.getElementById(id);
@@ -414,10 +416,39 @@
     $(prefix + "owed").textContent = inr(d.totalOutstanding);
   }
 
+  function fillMonthSelect(sel, months, selectedId) {
+    if (!sel) return;
+    var prev = selectedId || sel.value || homeMonth;
+    sel.innerHTML = "";
+    (months || []).forEach(function (m) {
+      var opt = document.createElement("option");
+      opt.value = m.id;
+      opt.textContent = m.label;
+      sel.appendChild(opt);
+    });
+    if (prev && Array.prototype.some.call(sel.options, function (o) { return o.value === prev; })) {
+      sel.value = prev;
+    } else if (sel.options.length) {
+      sel.value = sel.options[sel.options.length - 1].value;
+    }
+  }
+
+  function syncHomeMonthSelects(months, selectedId) {
+    monthsCache = months || monthsCache || [];
+    fillMonthSelect($("admin-month"), monthsCache, selectedId);
+    fillMonthSelect($("mem-month"), monthsCache, selectedId);
+    fillMonthSelect($("summary-month"), monthsCache, selectedId);
+    if ($("admin-month") && $("admin-month").value) {
+      homeMonth = $("admin-month").value;
+      sessionStorage.setItem("sudha_home_month", homeMonth);
+    }
+  }
+
   function ensureBootstrap() {
     if (bootstrap) return Promise.resolve(bootstrap);
     return api("bootstrap").then(function (data) {
       bootstrap = data;
+      monthsCache = data.months || [];
       $("pay-flat").innerHTML = "";
       data.owners.forEach(function (o) {
         var opt = document.createElement("option");
@@ -425,18 +456,9 @@
         opt.textContent = o.flat + " — " + o.name;
         $("pay-flat").appendChild(opt);
       });
-      function fillMonths(sel) {
-        sel.innerHTML = "";
-        data.months.forEach(function (m) {
-          var opt = document.createElement("option");
-          opt.value = m.id;
-          opt.textContent = m.label;
-          if (m.id === data.summaryMonth) opt.selected = true;
-          sel.appendChild(opt);
-        });
-      }
-      fillMonths($("pay-month"));
-      fillMonths($("exp-month"));
+      fillMonthSelect($("pay-month"), monthsCache, data.summaryMonth);
+      fillMonthSelect($("exp-month"), monthsCache, data.summaryMonth);
+      syncHomeMonthSelects(monthsCache, homeMonth || data.summaryMonth);
       $("pay-amount").value = data.defaultDue || "";
       $("pay-date").value = data.today;
       $("exp-date").value = data.today;
@@ -458,11 +480,15 @@
     }
     $("setup").classList.remove("show");
     $("home-status").textContent = "Refreshing…";
-    api("dashboard")
+    var month = ($("admin-month") && $("admin-month").value) || homeMonth || "";
+    api("dashboard", month ? { month: month } : {})
       .then(function (d) {
+        syncHomeMonthSelects(d.months || monthsCache, d.summaryMonth);
         fillKpis("kpi-", d);
         renderOweList($("owe-list"), d.whoOwes);
-        $("home-status").textContent = d.summaryMonthLabel ? "Month: " + d.summaryMonthLabel : "";
+        $("home-status").textContent = d.summaryMonthLabel
+          ? "Showing in/out for " + d.summaryMonthLabel
+          : "";
       })
       .catch(function (err) {
         $("home-status").textContent = err.message || String(err);
@@ -478,13 +504,17 @@
     $("setup").classList.remove("show");
     $("mem-home-status").textContent = "Refreshing…";
     $("notice-list").innerHTML = '<p class="muted">Loading…</p>';
-    Promise.all([api("dashboard"), api("notices")])
+    var month = ($("mem-month") && $("mem-month").value) || homeMonth || "";
+    Promise.all([api("dashboard", month ? { month: month } : {}), api("notices")])
       .then(function (pair) {
         var d = pair[0];
         var notices = (pair[1] && pair[1].notices) || [];
+        syncHomeMonthSelects(d.months || monthsCache, d.summaryMonth);
         fillKpis("mem-kpi-", d);
         renderOweList($("mem-owe-list"), d.whoOwes);
-        $("mem-home-status").textContent = d.summaryMonthLabel ? "Month: " + d.summaryMonthLabel : "";
+        $("mem-home-status").textContent = d.summaryMonthLabel
+          ? "Showing in/out for " + d.summaryMonthLabel
+          : "";
         if (!notices.length) {
           $("notice-list").innerHTML = '<p class="muted">No notices yet.</p>';
         } else {
@@ -598,7 +628,11 @@
     $("summary-wa").style.display = "none";
     $("summary-copy").style.display = "none";
     showErr("summary-err");
-    api("summary")
+    ensureBootstrap()
+      .then(function () {
+        var month = ($("summary-month") && $("summary-month").value) || homeMonth || "";
+        return api("summary", month ? { month: month } : {});
+      })
       .then(function (d) {
         $("summary-loading").style.display = "none";
         $("summary-text").style.display = "block";
@@ -744,6 +778,23 @@
   $("btn-refresh-admin").addEventListener("click", loadAdminHome);
   $("btn-refresh-member").addEventListener("click", loadMemberHome);
   $("btn-refresh-ledger").addEventListener("click", loadLedger);
+
+  function onHomeMonthChange(sel) {
+    homeMonth = sel.value;
+    sessionStorage.setItem("sudha_home_month", homeMonth);
+    syncHomeMonthSelects(monthsCache, homeMonth);
+    if (currentView === "admin") loadAdminHome();
+    else loadMemberHome();
+  }
+  $("admin-month").addEventListener("change", function () {
+    onHomeMonthChange($("admin-month"));
+  });
+  $("mem-month").addEventListener("change", function () {
+    onHomeMonthChange($("mem-month"));
+  });
+  $("summary-month").addEventListener("change", function () {
+    loadSummary();
+  });
 
   $("btn-signout").addEventListener("click", function () {
     clearGoogleSession();

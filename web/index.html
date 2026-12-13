@@ -41,17 +41,20 @@
           <p>Admin · Maintenance finance</p>
         </header>
 
+        <label class="month-filter-label" for="admin-month">In / out for month</label>
+        <select id="admin-month" class="month-filter"></select>
+
         <div class="kpis">
           <div class="kpi">
             <div class="label">Bank balance</div>
             <div class="value" id="kpi-bank">—</div>
           </div>
           <div class="kpi">
-            <div class="label">This month in</div>
+            <div class="label">Month in</div>
             <div class="value" id="kpi-in">—</div>
           </div>
           <div class="kpi">
-            <div class="label">This month out</div>
+            <div class="label">Month out</div>
             <div class="value warn" id="kpi-out">—</div>
           </div>
           <div class="kpi">
@@ -91,17 +94,20 @@
           <p>Society account overview</p>
         </header>
 
+        <label class="month-filter-label" for="mem-month">In / out for month</label>
+        <select id="mem-month" class="month-filter"></select>
+
         <div class="kpis">
           <div class="kpi">
             <div class="label">Bank balance</div>
             <div class="value" id="mem-kpi-bank">—</div>
           </div>
           <div class="kpi">
-            <div class="label">This month in</div>
+            <div class="label">Month in</div>
             <div class="value" id="mem-kpi-in">—</div>
           </div>
           <div class="kpi">
-            <div class="label">This month out</div>
+            <div class="label">Month out</div>
             <div class="value warn" id="mem-kpi-out">—</div>
           </div>
           <div class="kpi">
@@ -265,7 +271,9 @@
           <h2>Monthly summary</h2>
         </div>
         <div class="card">
-          <p class="muted" id="summary-loading">Building summary…</p>
+          <label for="summary-month">Summary month</label>
+          <select id="summary-month"></select>
+          <p class="muted" id="summary-loading" style="margin-top: 0.75rem">Building summary…</p>
           <textarea id="summary-text" readonly style="display: none"></textarea>
           <p class="err" id="summary-err"></p>
           <button

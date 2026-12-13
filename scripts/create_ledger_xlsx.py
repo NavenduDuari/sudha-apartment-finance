@@ -202,8 +202,8 @@ def build():
     owes["A1"].font = Font(bold=True, size=16, color=TEAL_DARK, name="Calibri")
     owes["A2"] = "Flat"
     owes["B2"] = "Name"
-    owes["C2"] = "Months due"
-    owes["D2"] = "Paid"
+    owes["C2"] = "Paid (all time)"
+    owes["D2"] = "Note"
     owes["E2"] = "Outstanding"
     style_header(owes, 2, 5)
     for i in range(15):
@@ -211,17 +211,23 @@ def build():
         owner_row = 2 + i
         owes.cell(r, 1, f"=Owners!A{owner_row}")
         owes.cell(r, 2, f"=Owners!B{owner_row}")
-        owes.cell(r, 3, f'=IF(A{r}="","",COUNTA(Months!A$2:A$100))')
-        owes.cell(r, 4, f'=IF(A{r}="","",SUMIFS(Ledger!E:E,Ledger!B:B,"CREDIT",Ledger!C:C,A{r}))')
-        owes.cell(r, 5, f'=IF(A{r}="","",MAX(0,Owners!D{owner_row}*C{r}-D{r}))')
-        owes.cell(r, 4).number_format = INR
+        owes.cell(r, 3, f'=IF(A{r}="","",SUMIFS(Ledger!E:E,Ledger!B:B,"CREDIT",Ledger!C:C,A{r}))')
+        owes.cell(r, 3).number_format = INR
+        owes.cell(r, 4, "Arrears computed in the web app (BillingStartMonth → today)")
+        owes.cell(r, 4).font = Font(size=9, color=MUTED, name="Calibri")
+        # Sheet Outstanding left blank — authoritative arrears are in the phone app
+        owes.cell(r, 5, "")
         owes.cell(r, 5).number_format = INR
     owes["A19"] = "Total outstanding"
     owes["A19"].font = SECTION_FONT
     owes["E19"] = "=SUM(E3:E17)"
     owes["E19"].font = Font(bold=True, size=14, color=WARN, name="Calibri")
     owes["E19"].number_format = INR
-    owes["A21"] = "Green idea: sort this sheet by Outstanding (Data → Sort sheet) to see biggest dues first."
+    owes["A21"] = (
+        "WhoOwes is view-only. Full arrears (months due × MonthlyDue − paid) are computed in the "
+        "web app from Config BillingStartMonth through today — no Months sheet required. "
+        "You may hide or delete the Months tab if it still exists."
+    )
     owes["A21"].font = Font(size=10, color=MUTED, name="Calibri")
 
     # ========== Owners ==========
@@ -249,14 +255,8 @@ def build():
     dv.add("B2:B1000")
     set_widths(wl, [12, 10, 8, 14, 12, 12, 16, 28, 24])
 
-    # ========== Months ==========
-    wm = wb.create_sheet("Months")
-    wm.append(["Month", "Label"])
-    style_header(wm, 1, 2)
-    for i, lab in enumerate(["Jan", "Feb", "Mar"], 1):
-        wm.append([f"2026-{i:02d}", f"{lab} 2026"])
-        wm.cell(i + 1, 1).number_format = "@"
-    set_widths(wm, [12, 14])
+    # Months sheet intentionally omitted — billing months are generated in Apps Script
+    # from Config BillingStartMonth through calendar today.
 
     # ========== Config ==========
     ws = wb.create_sheet("Config")
@@ -265,8 +265,12 @@ def build():
     rows = [
         ("SocietyName", "Sudha Apartment", "Shown on receipts & summaries"),
         ("OpeningBalance", 0, "Cash in bank before first Ledger row (₹)"),
-        ("SummaryMonth", "2026-03", "yyyy-MM — month for WA summary"),
-        ("StartMonth", "2026-01", "First month dues are tracked from"),
+        ("SummaryMonth", "2026-03", "yyyy-MM — synced to calendar month by the app"),
+        (
+            "BillingStartMonth",
+            "2026-01",
+            "yyyy-MM — first billing month; app generates months through today",
+        ),
         (
             "BillsFolderUrl",
             "https://drive.google.com/drive/folders/13nRJOEUaSAM5MZFWsmne2R5hE5hQJL1b",
@@ -297,7 +301,7 @@ def build():
         "",
         "Occasionally",
         "• Change owner name / monthly due → Owners tab",
-        "• Start a new billing month → Sudha Finance → Add next month",
+        "• Billing months are automatic (Config BillingStartMonth → today) — no Months sheet",
         "• Fix opening bank cash → Config → OpeningBalance",
         "",
         "Please avoid",

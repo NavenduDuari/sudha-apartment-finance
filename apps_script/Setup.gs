@@ -175,6 +175,7 @@ function rebuildHomeLayout() {
 
 function hideBackendSheets() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  // Months tab is unused (billing months are generated in Code.gs); hide if still present.
   ['Config', 'Months', 'Ledger', 'WA_Drafts', 'Dashboard'].forEach(function (name) {
     var sh = ss.getSheetByName(name);
     if (sh && !sh.isSheetHidden()) sh.hideSheet();

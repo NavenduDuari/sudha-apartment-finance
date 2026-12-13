@@ -36,14 +36,18 @@ function assertAdmin_(user) {
 
 function handleApiAction_(action, body, user) {
   body = body || {};
-  if (action === 'dashboard') return getDashboardData();
+  if (action === 'dashboard') {
+    return getDashboardData(body.month || body.forMonth || '');
+  }
   if (action === 'notices') return { notices: getNotices() };
   if (action === 'ledger') return { rows: getLedgerTable(body.limit || 50) };
 
   // Admin-only below
   assertAdmin_(user);
   if (action === 'bootstrap') return getFormBootstrap();
-  if (action === 'summary') return { text: getMonthlySummaryText() };
+  if (action === 'summary') {
+    return { text: getMonthlySummaryText(body.month || body.forMonth || '') };
+  }
   if (action === 'me') return user;
   if (action === 'payment') return savePayment(body);
   if (action === 'expense') return saveExpense(body);
