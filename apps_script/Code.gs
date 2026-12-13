@@ -89,14 +89,21 @@ function getOwners_() {
   var sh = getSheet_(OWNERS_SHEET);
   var last = sh.getLastRow();
   if (last < 2) return [];
+  var width = Math.max(6, sh.getLastColumn());
   return sh
-    .getRange(2, 1, last, 5)
+    .getRange(2, 1, last, width)
     .getValues()
     .filter(function (r) {
       return r[0] && String(r[4] || 'Y').toUpperCase() !== 'N';
     })
     .map(function (r) {
-      return { flat: String(r[0]).trim(), name: String(r[1] || ''), due: Number(r[3]) || 0 };
+      return {
+        flat: String(r[0]).trim(),
+        name: String(r[1] || ''),
+        due: Number(r[3]) || 0,
+        // Col F — ₹ owed before BillingStartMonth (handover seed); missing → 0
+        openingArrears: Number(r[5]) || 0
+      };
     });
 }
 
@@ -175,14 +182,17 @@ function monthsThrough_(throughYm) {
     });
 }
 
-/** Arrears by flat using generated months (not WhoOwes sheet / Months tab). */
+/**
+ * Arrears by flat: Owners OpeningArrears (handover seed) + unpaid months
+ * from BillingStartMonth through throughYm (not WhoOwes / Months tab).
+ */
 function getWhoOwesComputed_(throughYm) {
   var owners = getOwners_();
   var months = monthsThrough_(throughYm || calendarMonthId_());
   var ledger = getLedgerRows_();
   var who = [];
   owners.forEach(function (o) {
-    var owe = 0;
+    var owe = Number(o.openingArrears) || 0;
     months.forEach(function (m) {
       var paid = 0;
       ledger.forEach(function (r) {
@@ -1007,7 +1017,8 @@ function getMonthlySummaryText(monthOpt) {
   var totalArrears = 0;
   owners.forEach(function (o) {
     var unpaid = [];
-    var owe = 0;
+    var owe = Number(o.openingArrears) || 0;
+    if (owe > 0.5) unpaid.push('prior');
     monthsThrough.forEach(function (m) {
       var paid = 0;
       ledger.forEach(function (r) {

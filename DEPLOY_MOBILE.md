@@ -51,7 +51,18 @@ If you change `Api.gs` / `Code.gs` later: **Deploy → Manage deployments → Ed
 | `GoogleClientId` | the Client ID from above |
 | `AllowedEmails` | optional — who may Google sign-in (admins); ignored for Member reads |
 | `AdminEmails` | who can use **Admin** view / record payment & expense |
-| `BillingStartMonth` | `yyyy-MM` first billing month (e.g. `2026-01`). App generates months through **today** — no **Months** sheet required. You may hide/delete the Months tab. |
+| `OpeningBalance` | Bank cash seed (₹) before ledger CREDITS/DEBITS — set on treasurer handover |
+| `BillingStartMonth` | `yyyy-MM` first month for **new** dues (set to takeover month, e.g. `2026-12`). App generates months through **today** — no **Months** sheet |
+
+### Handover (new treasurer)
+
+Set these once in the Sheet (no Admin web UI):
+
+1. **Config `OpeningBalance`** = current bank / society cash (₹).
+2. **Config `BillingStartMonth`** = the month you take over (`yyyy-MM`). Fresh monthly dues start here.
+3. **Owners column F `OpeningArrears`** = ₹ each flat already owed *before* that month (0 if clear). Outstanding in the app = OpeningArrears + unpaid months from BillingStartMonth → today.
+
+When someone pays old catch-up: record payment(s) for the right **For month**, and/or lower that flat’s `OpeningArrears` on Owners after a lump settlement.
 
 Or in Apps Script run:
 

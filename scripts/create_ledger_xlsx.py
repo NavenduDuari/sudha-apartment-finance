@@ -224,21 +224,22 @@ def build():
     owes["E19"].font = Font(bold=True, size=14, color=WARN, name="Calibri")
     owes["E19"].number_format = INR
     owes["A21"] = (
-        "WhoOwes is view-only. Full arrears (months due × MonthlyDue − paid) are computed in the "
-        "web app from Config BillingStartMonth through today — no Months sheet required. "
+        "WhoOwes is view-only. Full arrears = Owners OpeningArrears + unpaid months from "
+        "Config BillingStartMonth through today (computed in the web app). "
         "You may hide or delete the Months tab if it still exists."
     )
     owes["A21"].font = Font(size=10, color=MUTED, name="Calibri")
 
     # ========== Owners ==========
     wo = wb.create_sheet("Owners")
-    wo.append(["Flat", "Name", "Phone", "MonthlyDue", "Active"])
-    style_header(wo, 1, 5)
+    wo.append(["Flat", "Name", "Phone", "MonthlyDue", "Active", "OpeningArrears"])
+    style_header(wo, 1, 6)
     for i in range(1, 16):
         flat = f"A-{i}" if i <= 9 else f"B-{i - 9}"
-        wo.append([flat, f"Owner {flat}", "", 3000, "Y"])
+        wo.append([flat, f"Owner {flat}", "", 3000, "Y", 0])
         wo.cell(i + 1, 4).number_format = INR
-    set_widths(wo, [10, 18, 14, 12, 8])
+        wo.cell(i + 1, 6).number_format = INR
+    set_widths(wo, [10, 18, 14, 12, 8, 14])
     wo.sheet_view.showGridLines = False
 
     # ========== Ledger (backend) ==========
@@ -264,12 +265,16 @@ def build():
     style_header(ws, 1, 3)
     rows = [
         ("SocietyName", "Sudha Apartment", "Shown on receipts & summaries"),
-        ("OpeningBalance", 0, "Cash in bank before first Ledger row (₹)"),
-        ("SummaryMonth", "2026-03", "yyyy-MM — synced to calendar month by the app"),
+        (
+            "OpeningBalance",
+            0,
+            "Handover seed: bank cash before first Ledger row (₹)",
+        ),
+        ("SummaryMonth", "2026-12", "yyyy-MM — synced to calendar month by the app"),
         (
             "BillingStartMonth",
-            "2026-01",
-            "yyyy-MM — first billing month; app generates months through today",
+            "2026-12",
+            "Handover seed: yyyy-MM first month for new dues (set to takeover month)",
         ),
         (
             "BillsFolderUrl",
@@ -300,9 +305,9 @@ def build():
         "• Month end → Make WhatsApp monthly summary → Copy → paste in group",
         "",
         "Occasionally",
-        "• Change owner name / monthly due → Owners tab",
+        "• Change owner name / monthly due / OpeningArrears → Owners tab",
+        "• Handover: Config OpeningBalance + BillingStartMonth; Owners OpeningArrears for prior dues",
         "• Billing months are automatic (Config BillingStartMonth → today) — no Months sheet",
-        "• Fix opening bank cash → Config → OpeningBalance",
         "",
         "Please avoid",
         "• Typing directly in Ledger (the forms do it for you)",
