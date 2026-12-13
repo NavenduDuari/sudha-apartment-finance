@@ -437,9 +437,15 @@
     monthsCache = months || monthsCache || [];
     fillMonthSelect($("admin-month"), monthsCache, selectedId);
     fillMonthSelect($("mem-month"), monthsCache, selectedId);
-    fillMonthSelect($("summary-month"), monthsCache, selectedId);
+    // Keep summary picker independent; only seed options / default once empty
+    var sumSel = $("summary-month");
+    var sumKeep = sumSel && sumSel.value ? sumSel.value : selectedId;
+    fillMonthSelect(sumSel, monthsCache, sumKeep);
     if ($("admin-month") && $("admin-month").value) {
       homeMonth = $("admin-month").value;
+      sessionStorage.setItem("sudha_home_month", homeMonth);
+    } else if ($("mem-month") && $("mem-month").value) {
+      homeMonth = $("mem-month").value;
       sessionStorage.setItem("sudha_home_month", homeMonth);
     }
   }
