@@ -85,16 +85,12 @@
     signedInUser = payload || null;
     if (!payload) {
       isAdmin = false;
-      $("app-topbar").hidden = true;
-      $("user-chip").hidden = true;
       $("view-switch").hidden = true;
       $("bottom-nav").hidden = true;
       $("user-label").textContent = "";
       $("auth-gate").hidden = false;
       return;
     }
-    $("app-topbar").hidden = false;
-    $("user-chip").hidden = false;
     $("bottom-nav").hidden = false;
     $("user-label").textContent = payload.email || payload.name || "Signed in";
     $("auth-gate").hidden = true;
@@ -117,6 +113,7 @@
     currentTab = tab;
     $("nav-home").classList.toggle("active", tab === "home");
     $("nav-ledger").classList.toggle("active", tab === "ledger");
+    $("nav-settings").classList.toggle("active", tab === "settings");
   }
 
   function homeScreenId() {
@@ -149,7 +146,6 @@
 
     var sub = name === "payment" || name === "expense" || name === "summary";
     $("bottom-nav").hidden = sub;
-    $("app-topbar").hidden = false;
 
     document.querySelectorAll(".screen").forEach(function (s) {
       s.classList.toggle("active", s.id === "screen-" + name);
@@ -162,6 +158,12 @@
     } else if (name === "ledger") {
       updateBottomNav("ledger");
       loadLedger();
+    } else if (name === "settings") {
+      updateBottomNav("settings");
+      $("user-label").textContent =
+        (signedInUser && (signedInUser.email || signedInUser.name)) || "Signed in";
+      $("view-switch").hidden = !isAdmin;
+      updateViewSwitcherUi();
     } else if (name === "payment") resetPayment();
     else if (name === "expense") resetExpense();
     else if (name === "summary") loadSummary();

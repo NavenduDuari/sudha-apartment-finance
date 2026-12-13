@@ -31,17 +31,6 @@
         </div>
       </div>
 
-      <header class="app-topbar" id="app-topbar" hidden>
-        <div class="view-switch" id="view-switch" hidden>
-          <button type="button" class="view-btn" data-view="member" id="view-member">Member</button>
-          <button type="button" class="view-btn" data-view="admin" id="view-admin">Admin</button>
-        </div>
-        <div class="user-chip" id="user-chip" hidden>
-          <span id="user-label"></span>
-          <button type="button" id="btn-signout" class="signout">Sign out</button>
-        </div>
-      </header>
-
       <!-- ADMIN HOME -->
       <section id="screen-home-admin" class="screen">
         <header class="hero">
@@ -281,6 +270,33 @@
           </button>
         </div>
       </section>
+
+      <!-- SETTINGS -->
+      <section id="screen-settings" class="screen">
+        <header class="hero hero-compact">
+          <h1>Settings</h1>
+          <p>Account and view</p>
+        </header>
+
+        <p class="section-title">Signed in as</p>
+        <div class="card settings-card">
+          <p class="settings-email" id="user-label">—</p>
+          <button type="button" id="btn-signout" class="btn btn-ghost" style="margin-top: 0.75rem; text-align: center">
+            Sign out
+          </button>
+        </div>
+
+        <div id="view-switch" hidden>
+          <p class="section-title">View</p>
+          <div class="card settings-card">
+            <p class="muted" style="margin: 0 0 0.75rem">Switch between member overview and admin tools.</p>
+            <div class="view-switch view-switch-wide">
+              <button type="button" class="view-btn" data-view="member" id="view-member">Member</button>
+              <button type="button" class="view-btn" data-view="admin" id="view-admin">Admin</button>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
 
     <nav class="bottom-nav" id="bottom-nav" hidden>
@@ -291,6 +307,10 @@
       <button type="button" class="nav-item" data-nav="ledger" id="nav-ledger">
         <span class="nav-icon">☰</span>
         <span>Ledger</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="settings" id="nav-settings">
+        <span class="nav-icon">⚙</span>
+        <span>Settings</span>
       </button>
     </nav>
 
