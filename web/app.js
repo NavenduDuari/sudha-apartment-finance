@@ -589,7 +589,7 @@
             })
             .join("") +
           "</div>" +
-          '<button type="button" class="btn btn-secondary vote-btn" data-vote-id="' +
+          '<button type="button" class="btn btn-primary vote-btn" data-vote-id="' +
           escapeHtml(n.id) +
           '">Vote</button>' +
           '<p class="err vote-err" hidden></p>' +
