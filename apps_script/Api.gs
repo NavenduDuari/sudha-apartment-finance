@@ -170,6 +170,19 @@ function setupApiToken() {
 }
 
 /**
+ * Run once from the Apps Script editor (Run ▶) and click Allow
+ * so UrlFetchApp can verify Google ID tokens.
+ */
+function authorizeExternalRequest() {
+  var resp = UrlFetchApp.fetch('https://www.google.com', {
+    muteHttpExceptions: true,
+    followRedirects: true
+  });
+  Logger.log('External request OK. HTTP ' + resp.getResponseCode());
+  return true;
+}
+
+/**
  * Helper: set GoogleClientId + AllowedEmails from the script editor.
  * Example:
  *   setupGoogleAuth('123456789-abc.apps.googleusercontent.com', 'you@gmail.com,other@gmail.com')

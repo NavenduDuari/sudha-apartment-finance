@@ -102,6 +102,15 @@ GitHub Pages secrets (this repo):
 
 After changing `Code.gs` / `Api.gs`, always **Deploy → Manage deployments → New version**.
 
+### UrlFetch / Google sign-in permission
+
+If the app errors with `script.external_request` / `UrlFetchApp.fetch`:
+
+1. In Apps Script, open **Project settings** (gear) → check **Show "appsscript.json" manifest**
+2. Ensure `appsscript.json` includes scope `https://www.googleapis.com/auth/script.external_request` (see `apps_script/appsscript.json`)
+3. Select function **`authorizeExternalRequest`** → **Run** → **Allow** / Review permissions
+4. **Deploy → Manage deployments → New version** again
+
 ## Local preview
 
 ```bash
